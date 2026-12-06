@@ -1,0 +1,11 @@
+{
+  "name": "context-relay",
+  "owner": { "name": "Achmat Samsodien" },
+  "plugins": [
+    {
+      "name": "context-relay",
+      "source": "./solution",
+      "description": "Project memory that follows the work into every worker, keeps your exceptions, and checks itself for staleness."
+    }
+  ]
+}

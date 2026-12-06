@@ -38,21 +38,42 @@ check: contains src/lib/api.ts "export function api"
 
 ## Install / try it
 
-```bash
-git clone https://github.com/achmat-samsodien/context-relay
-cd your-project
-claude --plugin-dir ../context-relay
+In Claude Code:
+
+```
+/plugin install context-relay --marketplace achmat-samsodien/context-relay
 ```
 
-Python 3.9+ only, no dependencies. The `relay` command is on Claude's PATH while the plugin is enabled:
+Or from a clone (the plugin lives in `solution/`):
+
+```bash
+git clone https://github.com/achmat-samsodien/context-relay
+./context-relay/try-plugin ~/your-project     # or: claude --plugin-dir /full/path/to/context-relay/solution
+```
+
+Python 3.9+ only, no dependencies, no model calls, no network. The `relay` command is on Claude's PATH while the plugin is enabled:
 
 ```
 relay add "<rule>" --why ... --paths "glob,glob" --tasks "kw,kw" --overrides <id> --check "<spec>"
 relay list | check | drop <id> | stats | packet "<task text>"
 ```
 
+## What it writes, and where
+
+Everything stays inside your project, under `.relay/`. Nothing is written anywhere else, and nothing leaves your machine.
+
+| Path | What | Commit it? |
+|---|---|---|
+| `.relay/rules/<id>.md` | One rule per file: the rule, why, scope, override and self-check | Yes: it's the project's memory |
+| `.relay/stats.json` | Per-session counts for `relay stats` | No (per machine) |
+| `.relay/pending_handoffs.json` | Packets waiting for a subagent to start | No (per machine) |
+
+Rules are only written by `relay add`, which Claude runs after you agree in one line. Self-checks only read files: they never run a shell.
+
 ## Tests
 
 ```bash
-python3 -m unittest -v tests/test_relay.py
+python3 -m unittest -v solution/tests/test_relay.py
 ```
+
+See [DEMO.md](DEMO.md) for a 60-second walkthrough.
