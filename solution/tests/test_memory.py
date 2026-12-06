@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_relay import ROOT, relay  # noqa: E402,F401
+from test_relay import ROOT, relay, run_hook  # noqa: E402,F401
 from relay import store  # noqa: E402
 
 
@@ -28,13 +28,28 @@ class Memory(unittest.TestCase):
         self.assertEqual((self.p / ".relay/.gitignore").read_text(), store.GITIGNORE)
 
     def test_until_forbid_validation(self):
-        for flag, bad in [("--until", "someday"), ("--until", "2026-13-40"), ("--forbid", "Bash"),
+        for flag, bad in [("--until", "x" * 121), ("--until", "2026-13-40"), ("--forbid", "Bash"),
                           ("--forbid", 'Bash "("')]:
             self.assertEqual(relay(self.p, "add", "x rule", flag, bad).returncode, 1, (flag, bad))
         ok = relay(self.p, "add", "no rm", "--id", "norm", "--until", "2099-01-01", "--forbid", 'Bash "rm -rf"')
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertEqual(self.load()["norm"].forbid, 'Bash "rm -rf"')
         self.assertEqual(relay(self.p, "add", "t", "--until", "exists a.txt").returncode, 0)
+
+    def test_plain_language_until(self):
+        from relay import checks, hooks  # noqa: F401
+        r = relay(self.p, "add", "Leave src/lib/api.ts alone", "--id", "freeze", "--paths", "src/lib/api.ts",
+                  "--until", "the auth refactor is merged")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rule = self.load()["freeze"]
+        self.assertIsNone(checks.ended(rule, self.p))  # never ends by itself
+        out = run_hook("session_start", {"session_id": "s"}, self.p)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("relay end <id>", out)
+        self.assertIn("freeze: until the auth refactor is merged", out)
+        r = relay(self.p, "end", "freeze", "auth refactor merged in #42")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("freeze", self.load())
+        self.assertIn("ended: auth refactor merged in #42", (self.p / ".relay/retired/freeze.md").read_text())
 
     def test_dedupe_updates(self):
         relay(self.p, "add", "Use pnpm for installs", "--id", "pnpm")

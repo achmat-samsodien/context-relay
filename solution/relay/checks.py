@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .store import Rule
 
+SPEC_OPS = ("exists", "absent", "contains", "lacks")
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".relay"}
 MAX_FILES = 5000
 
@@ -94,6 +95,12 @@ def stale(rules: list[Rule], root: Path) -> list[tuple[Rule, Result]]:
     return out
 
 
+def manual_until(until: str) -> bool:
+    """A plain-language end condition nobody can check automatically ("auth refactor merged")."""
+    u = until.strip()
+    return bool(u) and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", u) and u.split(None, 1)[0] not in SPEC_OPS
+
+
 def ended(rule: Rule, root: Path, today: date | None = None) -> str | None:
     """Reason the rule's `until` is met, else None. Anything unreadable never ends a rule."""
     until = rule.until.strip()
@@ -104,5 +111,7 @@ def ended(rule: Rule, root: Path, today: date | None = None) -> str | None:
             return f"ended on {until}" if (today or date.today()) >= date.fromisoformat(until) else None
         except ValueError:
             return None
+    if manual_until(until):
+        return None  # only the user can say it's over: asked at session start, ended with `relay end`
     r = run_one(until, root)
     return f"ended: {r.detail}" if r.ok else None

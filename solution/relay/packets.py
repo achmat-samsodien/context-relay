@@ -1,6 +1,7 @@
 """Turn rules into the short text that gets injected. Kept small on purpose: a handful of lines, not a wiki."""
 from __future__ import annotations
 
+from .checks import manual_until
 from .store import Rule
 
 HEADER = "[context-relay]"
@@ -13,6 +14,8 @@ def line(r: Rule, rules_by_id: dict[str, Rule] | None = None) -> str:
     if r.overrides:
         base = rules_by_id.get(r.overrides) if rules_by_id else None
         s += f" [this is an exception: here it replaces \"{base.rule if base else r.overrides}\"]"
+    if r.until:
+        s += f" (until: {r.until[:60]})"
     if r.created:
         s += f" [{r.by or 'user'}, {r.created[:10]}]"
     return s
@@ -39,6 +42,10 @@ def session_context(rules: list[Rule], stale: list[tuple[Rule, object]], ended: 
                    "(`relay drop <id>` or `relay add` with a corrected version):")
         for r, res in stale:
             out.append(f"- {r.id}: \"{r.rule}\" -> check failed: {getattr(res, 'detail', res)}")
+    waiting = [r for r in rules if manual_until(r.until)]
+    if waiting:
+        out.append("Temporary: if the user says one has ended, run `relay end <id> \"<what happened>\"`:")
+        out += [f"- {r.id}: until {r.until[:60]}" for r in waiting]
     if ended:
         out.append("Ended (no longer apply, now in .relay/retired/); mention to the user in one line:")
         out += [f"- {r.id}: {why}" for r, why in ended]

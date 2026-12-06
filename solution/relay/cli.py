@@ -16,7 +16,7 @@ def _csv(s: str | None) -> list[str]:
 
 
 _STOP = {"a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "is", "are", "be", "use", "with", "it", "this", "that", "we", "do", "not", "never", "always"}
-_SPEC = ("exists", "absent", "contains", "lacks")
+_SPEC = checks.SPEC_OPS
 
 
 def _tokens(text: str) -> set[str]:
@@ -35,7 +35,8 @@ def _bad_until(v: str) -> str:
             return ""
         except ValueError:
             return "--until: not a real date"
-    return "" if v.split(None, 1)[0] in _SPEC else "--until must be YYYY-MM-DD or start with exists/absent/contains/lacks"
+    # anything else is a plain-language condition ("auth refactor merged"): Claude asks about it at session start
+    return "--until: keep it under 120 characters" if len(v) > 120 else ""
 
 
 def _bad_forbid(v: str) -> str:
@@ -123,6 +124,12 @@ def cmd_check(a: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+def cmd_end(a: argparse.Namespace) -> int:
+    ok = store.retire(a.id, f"ended: {a.reason}")
+    print(f"ended {a.id} -> .relay/retired/{a.id}.md" if ok else f"no rule {a.id!r}")
+    return 0 if ok else 1
+
+
 def cmd_drop(a: argparse.Namespace) -> int:
     ok = store.remove(a.id)
     print("dropped" if ok else f"no rule {a.id!r}")
@@ -155,12 +162,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--check", help="self-check, e.g. 'exists pnpm-lock.yaml && absent package-lock.json'")
     s.add_argument("--by", choices=["user", "claude"], default="user", help="who made the decision")
     s.add_argument("--said", help="the user's exact words")
-    s.add_argument("--until", help="expiry: YYYY-MM-DD or a check spec (exists/absent/contains/lacks ...)")
+    s.add_argument("--until", help="end condition: YYYY-MM-DD, a check spec (exists/absent/contains/lacks ...), or plain words")
     s.add_argument("--forbid", help="block when matched: '<Tool> \"<regex>\"'")
     s.add_argument("--replaces", help="id of an older rule to retire")
     s.set_defaults(fn=cmd_add)
     sub.add_parser("list", help="show rules and whether they still hold").set_defaults(fn=cmd_list)
     sub.add_parser("check", help="run every self-check").set_defaults(fn=cmd_check)
+    s = sub.add_parser("end", help="retire a rule whose condition is met, keeping it in .relay/retired/")
+    s.add_argument("id")
+    s.add_argument("reason")
+    s.set_defaults(fn=cmd_end)
     s = sub.add_parser("drop", help="delete a rule")
     s.add_argument("id")
     s.set_defaults(fn=cmd_drop)
