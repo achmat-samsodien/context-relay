@@ -6,11 +6,14 @@ from __future__ import annotations
 
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 
 GENERATED = {"node_modules", ".git", "dist", "build", "out", "target", "venv", ".venv", "__pycache__",
              "coverage", ".next"}
 MAX_STALE, MAX_CONFLICT = 8, 5
+MAX_WALK = 20_000  # dirs+files looked at when searching for a moved file
+PLACEHOLDER = re.compile(r"[<>{}$]")
 RIVALS = [{"npm", "pnpm", "yarn", "bun"}, {"jest", "vitest"}, {"fetch()", "axios", "api()"}]
 NEG = re.compile(r"(?:\bnot|\bnever|\bno|n't|\bavoid|\binstead of|\bover|\brather than|\bwithout)\W+(?:\w+\W+){0,2}$",
                  re.I)
@@ -55,6 +58,8 @@ def _path_like(tok: str) -> bool:
         return False
     if tok.startswith((".env", "./.env")) or tok.split("/")[0] in GENERATED:
         return False
+    if "." in tok.split("/")[0] and "/" in tok or "/" not in tok and tok.count(".") > 1:
+        return False  # dotted keys and hostnames (a.b.c, registry.azurecr.io), not files
     return tok.endswith("/") or tok.count("/") >= 2 or bool(re.search(r"\.[A-Za-z]\w{0,4}$", tok))
 
 
@@ -66,6 +71,33 @@ def _exists(tok: str, root: Path, base: Path) -> bool:
         elif (b / tok).exists():
             return True
     return False
+
+
+@lru_cache(maxsize=256)
+def _elsewhere(root: Path, tail: str) -> tuple[str, ...]:
+    """Up to 2 project paths ending in `tail` (e.g. "scripts/gates.sh"), to tell a moved file from a deleted one."""
+    hits, seen, name = [], 0, tail.split("/")[-1]
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in GENERATED and not x.startswith(".")]
+        seen += len(dirs) + len(files)
+        rels = (os.path.relpath(os.path.join(d, x), root).replace(os.sep, "/") for x in dirs + files if x == name)
+        hits += [r for r in rels if r == tail or r.endswith("/" + tail)]
+        if len(hits) >= 2 or seen > MAX_WALK:
+            break
+    return tuple(hits[:2])
+
+
+def _missing(tok: str, root: Path) -> str | None:
+    """Reason text for a missing ref, or None when it's ambiguous (exists in several places) or a placeholder."""
+    if PLACEHOLDER.search(tok):
+        return None
+    if GLOB.search(tok):
+        return f"`{tok}` no longer exists"
+    parts = tok.rstrip("/").split("/")
+    hits = _elsewhere(root, "/".join(parts[-2:]))  # a moved `a/b` must still sit in a folder named a
+    if not hits:
+        return f"`{tok}` no longer exists"
+    return f"`{tok}` moved? now at {hits[0]}" if len(hits) == 1 else None
 
 
 def _read(p: Path) -> str:
@@ -81,7 +113,7 @@ def _stale(root: Path, f: Path) -> list[tuple[int, str, str]]:
         toks = [t.strip() for t in TICK.findall(ln)]
         paths = [t for t in toks if _path_like(t)]
         live = [t for t in paths if _exists(t, root, f.parent)]
-        found += [(n, ln, f"`{t}` no longer exists") for t in paths if t not in live]
+        found += [(n, ln, why) for t in paths if t not in live and (why := _missing(t, root))]
         files = [root / t for t in live if not GLOB.search(t) and (root / t).is_file()]
         for t in toks:
             m = IDENT.match(t)

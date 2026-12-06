@@ -37,6 +37,18 @@ class StaleTests(ClaudeMdBase):
         self.assertEqual((f, n), ("CLAUDE.md", 2))
         self.assertIn("src/lib/gone.ts", why)
 
+    def test_moved_ambiguous_and_placeholder(self):
+        (self.p / "pkg/a/src").mkdir(parents=True)
+        (self.p / "pkg/b").mkdir(parents=True)
+        (self.p / "pkg/a/src/only.ts").write_text("")
+        for d in ("a", "b"):
+            (self.p / f"pkg/{d}/pyproject.toml").write_text("")
+        self.md("Edit `src/only.ts`\nSee `pyproject.toml`\nLog to `.worklog/<time>-x.md`\n"
+                "Image `ghcr.io/org/app` and key `spec.image.tag`\n")
+        (_, n, _, why), = self.reasons()
+        self.assertEqual(n, 1)
+        self.assertIn("moved? now at pkg/a/src/only.ts", why)
+
     def test_existing_path_ok(self):
         self.md("See `src/lib/api.ts` and `src/`\n")
         self.assertEqual(self.reasons(), [])
