@@ -97,7 +97,8 @@ def cmd_add(a: argparse.Namespace) -> int:
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
-    print(f"updated {rid} (was: {was})" if old else f"saved {rid} -> {path.relative_to(root)}")
+    print((f"updated {rid} (was: {was})" if old else f"saved {rid} -> {path.relative_to(root)}")
+          + (f" [until: {r.until}]" if r.until else ""))
     if a.replaces:
         done = store.retire(a.replaces, f"replaced by {rid}", root)
         print(f"retired {a.replaces}" if done else f"warning: --replaces {a.replaces!r} not found", file=None if done else sys.stderr)

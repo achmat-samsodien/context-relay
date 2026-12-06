@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: 'relay add[^\n]*--until'
+pattern: '(saved|updated) [^\n]*\[until: '
 target: trace
 ---
