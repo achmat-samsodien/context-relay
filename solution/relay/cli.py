@@ -7,7 +7,7 @@ import shlex
 import sys
 from datetime import date
 
-from . import checks, match, packets, stats, store
+from . import checks, hooks, match, packets, stats, store
 from .secrets import looks_secret
 
 
@@ -59,6 +59,7 @@ def cmd_add(a: argparse.Namespace) -> int:
     root = store.project_dir()
     for k in ("why", "said", "check", "until", "forbid"):
         setattr(a, k, getattr(a, k) or "")
+    a.said = a.said or hooks.last_said(root)
     if err := _validate(a):
         print(err, file=sys.stderr)
         return 1
@@ -147,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("add", help="save or update a rule")
     s.add_argument("rule")
     s.add_argument("--id")
-    s.add_argument("--why")
+    s.add_argument("--why", required=True, help="why the user wants this (required)")
     s.add_argument("--paths", help="comma-separated globs, e.g. 'scripts/**,tools/*.py'")
     s.add_argument("--tasks", help="comma-separated keywords, e.g. 'migration,seed'")
     s.add_argument("--overrides", help="id of the broader rule this one is an exception to")

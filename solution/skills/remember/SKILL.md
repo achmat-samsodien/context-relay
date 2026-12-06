@@ -1,17 +1,17 @@
 ---
 name: remember
-description: Save, scope or prune project rules when the user corrects you, states a rule or exception, or says "remember".
+description: Save, scope or prune project rules when the user corrects you, states a rule, decision or exception, or says "remember".
 ---
 
-Confirm in one line, then run `relay add "<rule>" [flags]`:
+Save first, then tell: run `relay add "<rule>" --why "<reason>" [flags]`, then say one line: "Saved <id> (relay drop <id> to undo)". Don't ask permission. Their words and time are recorded automatically.
 
-- `--said "<their exact words>"`, `--why "<reason>"`, `--by user|claude`
+- `--why` is required
 - `--paths "glob,.."` / `--tasks "kw,.."`: scope (default everywhere; scope whenever you can)
 - `--overrides <id>`: this is an exception to that rule
 - `--replaces <id>`: retire an old rule this supersedes
 - `--until "YYYY-MM-DD"` or a check spec: temporary rule
 - `--check "<spec>"`: `exists|absent <glob>`, `contains|lacks <glob> "regex"`, joined by ` && `
 - `--forbid '<Tool> "<regex>"'`: block that tool call
-- Never store secrets; add refuses them.
+- `--by claude` if it was your call. Never store secrets; add refuses them.
 
 Also: `relay list|check|drop <id>|stats|packet "<task>"`. One sentence per rule.

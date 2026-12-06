@@ -21,6 +21,8 @@ def run_hook(handler: str, payload: dict, project: Path) -> dict:
 
 
 def relay(project: Path, *args: str) -> subprocess.CompletedProcess:
+    if args[:1] == ("add",) and "--why" not in args:
+        args = (*args, "--why", "test reason")  # --why is required by `relay add`
     return subprocess.run([sys.executable, str(ROOT / "bin/relay"), *args], cwd=project,
                           capture_output=True, text=True)
 

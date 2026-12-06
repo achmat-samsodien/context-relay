@@ -62,7 +62,10 @@ def handoff(rules: list[Rule], all_rules: list[Rule]) -> str:
 
 
 CORRECTION_NUDGE = (
-    f"{HEADER} Correction/rule? Do it, offer in one line to remember. If yes: "
-    "`relay add \"<rule>\" --said \"<their words>\" --why --paths/--tasks --overrides <id> "
-    "--until (temporary) --check (verifiable) --forbid '<Tool> \"<regex>\"' (block repeats)`. No secrets."
+    f"{HEADER} User stated a rule/decision. Do it, then SAVE now: `relay add \"<rule>\" --why \"<reason>\"` "
+    "+ --paths/--tasks scope, --overrides <id> exception, --until temporary, --check verifiable, "
+    "--forbid '<Tool> \"<re>\"' never-allowed. Then say: Saved <id> (relay drop <id> to undo). No secrets."
 )
+TASK_HEADER = f"{HEADER} Rules for this task:"
+STOP_REASON = (f"{HEADER} The user stated a rule/decision this turn and it isn't saved. "
+               "Save it with `relay add` now, then tell them in one line.")

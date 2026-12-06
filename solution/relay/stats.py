@@ -16,6 +16,18 @@ CORRECTION = re.compile(
     re.I,
 )
 OVERRIDE = re.compile(r"\b(except|unless|but (in|for|when)|override|only (in|for|when))\b", re.I)
+# Decisions made in passing ("leave X alone until Y", "from now on ..."): worth saving even without a complaint.
+DECISION = re.compile(
+    r"\b(until|because)\b|from now on|going forward|let'?s (always|never|use|keep)|leave .{1,40} alone|"
+    r"we (prefer|always|never)\b|\b(always|never) (use|run|call|edit|touch)\b|don'?t touch|the rule is|remember that",
+    re.I,
+)
+_CODE = re.compile(r"```.*?```|`[^`]*`", re.S)
+
+
+def looks_like_decision(prompt: str) -> bool:
+    text = _CODE.sub(" ", prompt[:600])
+    return len(text.strip()) >= 12 and bool(DECISION.search(text))
 
 
 def looks_like_correction(prompt: str) -> bool:
@@ -51,7 +63,7 @@ def _session(data: dict, session_id: str) -> dict:
         if s["id"] == session_id:
             return s
     s = {"id": session_id, "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-         "corrections": 0, "rules_surfaced": 0, "handoffs": 0, "stale": 0, "seen": []}
+         "corrections": 0, "decisions": 0, "rules_surfaced": 0, "handoffs": 0, "stale": 0, "seen": []}
     data["sessions"].append(s)
     data["sessions"] = data["sessions"][-50:]
     return s

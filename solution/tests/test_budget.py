@@ -15,6 +15,12 @@ class Budget(unittest.TestCase):
     def test_nudge(self):
         self.assertLessEqual(tok(packets.CORRECTION_NUDGE), 75)
 
+    def test_nudge_plus_task_rules(self):
+        rules = [store.Rule(id=f"t{i}", rule="Task rule about the widget flow", why="agreed after the incident",
+                            tasks=["widget"], by="user", created="2026-12-06T20:55Z") for i in range(3)]
+        out = "\n".join([packets.TASK_HEADER] + [packets.line(r) for r in rules] + [packets.CORRECTION_NUDGE])
+        self.assertLessEqual(tok(out), 220)
+
     def test_skill(self):
         self.assertLessEqual(tok((ROOT / "skills/remember/SKILL.md").read_text()), 300)
 
