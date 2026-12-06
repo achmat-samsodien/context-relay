@@ -25,7 +25,7 @@ from datetime import date
 from pathlib import Path
 
 LIST_FIELDS = {"paths", "tasks"}
-ORDER = ["id", "rule", "why", "paths", "tasks", "overrides", "check", "created"]
+ORDER = ["id", "rule", "why", "paths", "tasks", "overrides", "check", "until", "created"]
 
 
 @dataclass
@@ -37,6 +37,7 @@ class Rule:
     tasks: list[str] = field(default_factory=list)   # keywords that make it relevant to a task
     overrides: str = ""                              # id of a broader rule this one beats in scope
     check: str = ""                                  # self-check spec, see checks.py
+    until: str = ""                                  # end condition: check spec or YYYY-MM-DD
     created: str = ""
     notes: str = ""
     source: Path | None = None

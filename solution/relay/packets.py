@@ -16,7 +16,7 @@ def line(r: Rule, rules_by_id: dict[str, Rule] | None = None) -> str:
     return s
 
 
-def session_context(rules: list[Rule], stale: list[tuple[Rule, object]]) -> str:
+def session_context(rules: list[Rule], stale: list[tuple[Rule, object]], ended: list[tuple[Rule, str]] | None = None) -> str:
     by_id = {r.id: r for r in rules}
     stale_ids = {r.id for r, _ in stale}
     globals_ = [r for r in rules if r.is_global and r.id not in stale_ids]
@@ -37,6 +37,9 @@ def session_context(rules: list[Rule], stale: list[tuple[Rule, object]]) -> str:
                    "(`relay drop <id>` or `relay add` with a corrected version):")
         for r, res in stale:
             out.append(f"- {r.id}: \"{r.rule}\" -> check failed: {getattr(res, 'detail', res)}")
+    if ended:
+        out.append("Ended (no longer apply, now in .relay/retired/); mention to the user in one line:")
+        out += [f"- {r.id}: {why}" for r, why in ended]
     out.append("When you start a worker/subagent, it receives the matching rules automatically.")
     return "\n".join(out)
 

@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import checks, match, packets, stats, store
+from . import checks, lifecycle, match, packets, stats, store
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 AGENT_TOOLS = {"Agent", "Task"}
@@ -39,8 +39,10 @@ def _pending_path(root: Path) -> Path:
 
 def session_start(data: dict) -> None:
     root = _root(data)
-    rules = store.load(root)
-    if not rules:
+    ended = lifecycle.retire_ended(store.load(root), root)
+    gone = {r.id for r, _ in ended}
+    rules = [r for r in store.load(root) if r.id not in gone]
+    if not rules and not ended:
         return
     bad = checks.stale(rules, root)
     sid = data.get("session_id", "")
@@ -48,7 +50,9 @@ def session_start(data: dict) -> None:
     msg = f"context-relay: {len(rules)} rules loaded"
     if bad:
         msg += f", {len(bad)} stale ({', '.join(r.id for r, _ in bad)})"
-    _out("SessionStart", packets.session_context(rules, bad), msg)
+    if ended:
+        msg += f", {len(ended)} ended"
+    _out("SessionStart", packets.session_context(rules, bad, ended), msg)
 
 
 def user_prompt(data: dict) -> None:
