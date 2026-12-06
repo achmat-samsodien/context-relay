@@ -27,7 +27,7 @@ class Result:
 
 
 def _files(root: Path, pattern: str) -> list[Path]:
-    pattern = pattern.lstrip("./")
+    pattern = pattern.removeprefix("./")
     out = []
     for p in root.glob(pattern):
         if any(part in SKIP_DIRS for part in p.relative_to(root).parts):

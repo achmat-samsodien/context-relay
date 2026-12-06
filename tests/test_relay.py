@@ -94,6 +94,14 @@ class CheckTests(Base):
         (self.p / "package-lock.json").write_text("{}")
         self.assertEqual([r.id for r, _ in checks.stale(store.load(self.p), self.p)], ["pnpm"])
 
+    def test_dotfiles_keep_their_dot(self):
+        (self.p / ".env.example").write_text("X=1\n")
+        self.assertTrue(checks.run_one("exists .env.example", self.p).ok)
+        self.assertTrue(checks.run_one("exists ./.env.example", self.p).ok)
+        r = store.Rule(id="ci", rule="ci", paths=[".github/**"])
+        self.assertTrue(match.path_matches(r, ".github/workflows/ci.yml"))
+        self.assertEqual(match._rel(str(self.p / ".github/x.yml"), self.p), ".github/x.yml")
+
 
 class HookTests(Base):
     def test_session_start_injects_and_flags_stale(self):

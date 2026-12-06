@@ -14,12 +14,12 @@ def _rel(path: str, root: Path) -> str:
         p = p.resolve().relative_to(root)
     except (ValueError, OSError):
         pass
-    return p.as_posix().lstrip("./")
+    return p.as_posix().removeprefix("./")
 
 
 def path_matches(rule: Rule, rel_path: str) -> bool:
     for g in rule.paths:
-        g = g.lstrip("./")
+        g = g.removeprefix("./")
         if fnmatch.fnmatch(rel_path, g):
             return True
         # "dir/**" should also match "dir/file" at any depth; "dir/" means the folder
