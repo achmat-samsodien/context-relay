@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import checks, guard, lifecycle, match, packets, stats, store
+from . import checks, claudemd, guard, lifecycle, match, packets, stats, store
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 AGENT_TOOLS = {"Agent", "Task"}
@@ -42,17 +42,24 @@ def session_start(data: dict) -> None:
     ended = lifecycle.retire_ended(store.load(root), root)
     gone = {r.id for r, _ in ended}
     rules = [r for r in store.load(root) if r.id not in gone]
-    if not rules and not ended:
+    fixes = claudemd.scan(root, rules)
+    if not rules and not ended and not fixes:
         return
-    bad = checks.stale(rules, root)
-    sid = data.get("session_id", "")
-    stats.bump(sid, "stale", len(bad), root)
-    msg = f"context-relay: {len(rules)} rules loaded"
-    if bad:
-        msg += f", {len(bad)} stale ({', '.join(r.id for r, _ in bad)})"
-    if ended:
-        msg += f", {len(ended)} ended"
-    _out("SessionStart", packets.session_context(rules, bad, ended), msg)
+    parts, ctx = [], ""
+    if rules or ended:
+        bad = checks.stale(rules, root)
+        stats.bump(data.get("session_id", ""), "stale", len(bad), root)
+        msg = f"context-relay: {len(rules)} rules loaded"
+        if bad:
+            msg += f", {len(bad)} stale ({', '.join(r.id for r, _ in bad)})"
+        if ended:
+            msg += f", {len(ended)} ended"
+        parts.append(msg)
+        ctx = packets.session_context(rules, bad, ended)
+    if fixes:
+        parts.append(f"{len(fixes)} CLAUDE.md fixes" if parts else f"context-relay: {len(fixes)} CLAUDE.md fixes")
+        ctx = (ctx + "\n" if ctx else "") + claudemd.render(fixes)
+    _out("SessionStart", ctx, ", ".join(parts))
 
 
 def user_prompt(data: dict) -> None:
