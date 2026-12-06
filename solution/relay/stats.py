@@ -10,7 +10,7 @@ from .store import ensure_relay_dir, relay_dir
 
 # Phrases that usually mean "you got it wrong, I'm repeating myself". Deliberately simple and explainable.
 CORRECTION = re.compile(
-    r"(^|\b)(no[,.!]|nope|don'?t|do not|stop\b|wrong|instead\b|not that|i (told|said)|"
+    r"(^|\b)(no[,.!]|nope|don'?t|do not|stop (doing|using)\b|wrong|instead\b|not that|i (told|said)|"
     r"again[,.!]|as i said|remember (to|that)|always use|never use|except (for|in|when)|"
     r"we (use|don'?t use)|should(n'?t| not) (use|be))",
     re.I,
