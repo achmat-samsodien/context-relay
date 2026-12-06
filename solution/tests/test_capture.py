@@ -1,0 +1,106 @@
+import json
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from test_relay import relay, run_hook  # noqa: E402
+
+from relay import packets, stats, store  # noqa: E402
+
+
+def ctx(out: dict) -> str:
+    return out.get("hookSpecificOutput", {}).get("additionalContext", "")
+
+
+class Capture(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = Path(self.tmp.name).resolve()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def prompt(self, text, sid="s1"):
+        return run_hook("user_prompt", {"session_id": sid, "prompt": text}, self.p)
+
+    def session(self, sid="s1"):
+        return next(s for s in stats.load(self.p)["sessions"] if s["id"] == sid)
+
+    def test_decision_nudges_plain_request_does_not(self):
+        self.assertIn("SAVE", ctx(self.prompt("leave the checkout page alone until the redesign is merged")))
+        self.assertEqual(self.prompt("please add a login button to the header"), {})
+        self.assertEqual(self.prompt("use `until` here"), {})  # inside backticks
+        self.assertEqual(self.prompt("until x"), {})  # too short
+
+    def test_counters(self):
+        self.prompt("No, don't use npm here")
+        self.prompt("leave the checkout page alone until the redesign is merged")
+        s = self.session()
+        self.assertEqual((s["corrections"], s["decisions"]), (1, 1))
+
+    def test_last_prompt_stored_redacted_or_omitted(self):
+        self.prompt("we always use pnpm because of the lockfile " + "x" * 400)
+        db = json.loads((self.p / ".relay/last_prompt.json").read_text())
+        self.assertEqual(len(db["s1"]["text"]), 300)
+        self.assertIn("last_prompt.json", (self.p / ".relay/.gitignore").read_text())
+        self.prompt("never use this token: ghp_" + "a" * 36, sid="s2")
+        db = json.loads((self.p / ".relay/last_prompt.json").read_text())
+        self.assertEqual(db["s2"]["text"], "")
+
+    def test_add_fills_said_and_requires_why(self):
+        self.prompt("from now on use pnpm because the lockfile is pnpm")
+        bad = subprocess.run([sys.executable, str(ROOT / "bin/relay"), "add", "Use pnpm"], cwd=self.p,
+                             capture_output=True, text=True)  # raw: relay() helper adds --why
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("--why", bad.stderr)
+        self.assertEqual(relay(self.p, "add", "Use pnpm", "--id", "pnpm", "--why", "lockfile").returncode, 0)
+        r = store.load(self.p)[0]
+        self.assertIn("from now on use pnpm", r.said)
+        self.assertEqual(r.by, "user")
+
+    def stop(self, **kw):
+        return run_hook("stop", {"session_id": "s1", **kw}, self.p)
+
+    def test_stop_blocks_once_when_unsaved(self):
+        self.prompt("from now on use pnpm because the lockfile is pnpm")
+        self.assertEqual(self.stop(stop_hook_active=True), {})
+        out = self.stop()
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("isn't saved", out["reason"])
+        self.assertEqual(self.stop(), {})  # once only
+
+    def test_stop_silent_when_saved_or_unflagged(self):
+        self.assertEqual(self.stop(), {})
+        self.prompt("from now on use pnpm because the lockfile is pnpm")
+        time.sleep(0.05)
+        relay(self.p, "add", "Use pnpm", "--why", "lockfile")
+        self.assertEqual(self.stop(), {})
+        self.prompt("please add a button")
+        self.assertEqual(self.stop(), {})
+
+    def test_task_rules_once_per_session(self):
+        relay(self.p, "add", "Seed data goes through seed.py", "--id", "seed", "--tasks", "seed,migration", "--why", "x")
+        out = ctx(self.prompt("write the seed script"))
+        self.assertIn("Rules for this task:", out)
+        self.assertIn("seed.py", out)
+        self.assertNotIn("Rules for this task:", ctx(self.prompt("write the seed script again")))
+        self.assertEqual(self.prompt("fix the header colour", sid="s9"), {})
+
+    def test_combined_budget(self):
+        for i in range(3):
+            relay(self.p, "add", f"Task rule number {i} about the widget flow", "--id", f"t{i}", "--tasks", "widget",
+                  "--why", "agreed with the team after the incident", "--said", "x" * 150)
+        out = ctx(self.prompt("never touch the widget code until Friday because of the freeze"))
+        self.assertIn(packets.CORRECTION_NUDGE, out)
+        self.assertLessEqual(len(out) // 4, 220)
+
+
+if __name__ == "__main__":
+    unittest.main()

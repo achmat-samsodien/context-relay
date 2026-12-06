@@ -30,7 +30,7 @@ LIST_FIELDS = {"paths", "tasks"}
 ORDER = ["id", "rule", "why", "paths", "tasks", "overrides", "check", "until", "forbid",
          "by", "said", "created", "retired"]
 SECRET_FIELDS = ["rule", "why", "said", "check", "until", "forbid"]
-GITIGNORE = "stats.json\npending_handoffs.json\nbreaks.json\nfailures.json\n"
+GITIGNORE = "stats.json\npending_handoffs.json\nbreaks.json\nfailures.json\nlast_prompt.json\n"
 
 
 @dataclass

@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import checks, claudemd, guard, lifecycle, match, packets, stats, store
+from . import checks, claudemd, guard, lifecycle, match, packets, secrets, stats, store
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 AGENT_TOOLS = {"Agent", "Task"}
@@ -64,11 +64,19 @@ def session_start(data: dict) -> None:
 
 def user_prompt(data: dict) -> None:
     prompt = data.get("prompt", "") or ""
-    if not stats.looks_like_correction(prompt) and not stats.looks_like_override(prompt):
-        return
     root = _root(data)
-    stats.bump(data.get("session_id", ""), "corrections", 1, root)
-    _out("UserPromptSubmit", packets.CORRECTION_NUDGE)
+    sid = data.get("session_id", "")
+    corr = stats.looks_like_correction(prompt) or stats.looks_like_override(prompt)
+    dec = stats.looks_like_decision(prompt)
+    _remember_prompt(root, sid, prompt, corr or dec)
+    parts = []
+    tasked = _task_rules(root, sid, prompt)
+    if tasked:
+        parts.append(tasked)
+    if corr or dec:
+        stats.bump(sid, "corrections" if corr else "decisions", 1, root)
+        parts.append(packets.CORRECTION_NUDGE)
+    _out("UserPromptSubmit", "\n".join(parts))
 
 
 def pre_tool(data: dict) -> None:
@@ -147,10 +155,70 @@ def post_tool_failure(data: dict) -> None:
     _out("PostToolUseFailure", msg)
 
 
+def _prompt_path(root: Path) -> Path:
+    return store.relay_dir(root) / "last_prompt.json"
+
+
+def _load_prompts(root: Path) -> dict:
+    try:
+        return json.loads(_prompt_path(root).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember_prompt(root: Path, sid: str, prompt: str, pending: bool) -> None:
+    """Keep the latest prompt per session so `relay add` can fill `said` and Stop can check it got saved."""
+    import time
+    text = "" if secrets.looks_secret(prompt) else " ".join(prompt.split())[:300]
+    db = _load_prompts(root)
+    db[sid or "unknown"] = {"text": text, "ts": store.now(), "t": time.time(), "pending": pending}
+    db = dict(sorted(db.items(), key=lambda kv: kv[1].get("t", 0))[-20:])
+    store.ensure_relay_dir(root)
+    _prompt_path(root).write_text(json.dumps(db))
+
+
+def last_said(root: Path) -> str:
+    """The user's most recent prompt text (empty if none or it looked secret)."""
+    db = _load_prompts(root)
+    if not db:
+        return ""
+    return max(db.values(), key=lambda e: e.get("t", 0)).get("text", "")
+
+
+def _task_rules(root: Path, sid: str, prompt: str) -> str:
+    rules = store.load(root)
+    stale_ids = {r.id for r, _ in checks.stale(rules, root)}
+    live = [r for r in rules if r.tasks and r.id not in stale_ids]
+    hits = [r for r in match.for_task(live, prompt, root) if stats.first_time(sid, r.id, root)]
+    if not hits:
+        return ""
+    stats.bump(sid, "rules_surfaced", len(hits), root)
+    by_id = {r.id: r for r in rules}
+    return "\n".join([packets.TASK_HEADER] + [packets.line(r, by_id) for r in hits])
+
+
+def stop(data: dict) -> None:
+    """Safety net: block once if the user stated a rule this turn and nothing was saved."""
+    if data.get("stop_hook_active"):
+        return
+    root = _root(data)
+    sid = data.get("session_id", "") or "unknown"
+    db = _load_prompts(root)
+    entry = db.get(sid)
+    if not entry or not entry.get("pending"):
+        return
+    entry["pending"] = False  # at most once per flagged prompt
+    _prompt_path(root).write_text(json.dumps(db))
+    saved = any(p.stat().st_mtime >= entry.get("t", 0) for p in store.rules_dir(root).glob("*.md"))
+    if not saved:
+        print(json.dumps({"decision": "block", "reason": packets.STOP_REASON}))
+
+
 HANDLERS = {
     "post_tool_failure": post_tool_failure,
     "session_start": session_start,
     "user_prompt": user_prompt,
+    "stop": stop,
     "pre_tool": pre_tool,
     "subagent_start": subagent_start,
 }
