@@ -6,7 +6,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .store import relay_dir
+from .store import ensure_relay_dir, relay_dir
 
 # Phrases that usually mean "you got it wrong, I'm repeating myself". Deliberately simple and explainable.
 CORRECTION = re.compile(
@@ -42,7 +42,7 @@ def load(root: Path | None = None) -> dict:
 
 def _save(data: dict, root: Path | None = None) -> None:
     p = _path(root)
-    p.parent.mkdir(parents=True, exist_ok=True)
+    ensure_relay_dir(p.parent.parent)
     p.write_text(json.dumps(data, indent=1))
 
 

@@ -21,11 +21,16 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import datetime, timezone
 from pathlib import Path
 
+from .secrets import looks_secret
+
 LIST_FIELDS = {"paths", "tasks"}
-ORDER = ["id", "rule", "why", "by", "said", "paths", "tasks", "overrides", "check", "until", "forbid", "created"]
+ORDER = ["id", "rule", "why", "paths", "tasks", "overrides", "check", "until", "forbid",
+         "by", "said", "created", "retired"]
+SECRET_FIELDS = ["rule", "why", "said", "check", "until", "forbid"]
+GITIGNORE = "stats.json\npending_handoffs.json\nbreaks.json\nfailures.json\n"
 
 
 @dataclass
@@ -37,11 +42,12 @@ class Rule:
     tasks: list[str] = field(default_factory=list)   # keywords that make it relevant to a task
     overrides: str = ""                              # id of a broader rule this one beats in scope
     check: str = ""                                  # self-check spec, see checks.py
-    by: str = ""                                     # who set it: "user" or "claude"
-    said: str = ""                                   # the user's own words, one line
-    until: str = ""                                  # end condition: a check spec or a YYYY-MM-DD date
-    forbid: str = ""                                 # '<Tool> "<regex>"': repeated breaks get blocked
+    until: str = ""                                  # expiry: YYYY-MM-DD or a check spec
+    forbid: str = ""                                 # '<Tool> "<regex>"': block when matched
+    by: str = ""                                     # user | claude
+    said: str = ""                                   # the user's exact words
     created: str = ""
+    retired: str = ""
     notes: str = ""
     source: Path | None = None
 
@@ -112,15 +118,46 @@ def slug(text: str) -> str:
     return s[:48] or "rule"
 
 
+def now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def ensure_relay_dir(root: Path | None = None) -> Path:
+    d = relay_dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    gi = d / ".gitignore"
+    if not gi.exists():
+        gi.write_text(GITIGNORE, encoding="utf-8")
+    return d
+
+
 def save(rule: Rule, root: Path | None = None) -> Path:
+    if any(looks_secret(getattr(rule, k)) for k in SECRET_FIELDS):
+        raise ValueError("refusing to save: rule looks like it contains a secret")
+    ensure_relay_dir(root)
     d = rules_dir(root)
     d.mkdir(parents=True, exist_ok=True)
+    rule.said = " ".join(rule.said.split())
     if not rule.created:
-        rule.created = date.today().isoformat()
+        rule.created = now()
     path = rule.source or d / f"{rule.id}.md"
     path.write_text(rule.render(), encoding="utf-8")
     rule.source = path
     return path
+
+
+def retire(rule_id: str, reason: str, root: Path | None = None) -> bool:
+    """Move rules/<id>.md to retired/<id>.md, stamped with why it was retired."""
+    src = rules_dir(root) / f"{rule_id}.md"
+    r = parse(src.read_text(encoding="utf-8"), src) if src.exists() else None
+    if r is None:
+        return False
+    r.retired = f"{reason} {now()}"
+    dst = relay_dir(root) / "retired"
+    dst.mkdir(parents=True, exist_ok=True)
+    (dst / src.name).write_text(r.render(), encoding="utf-8")
+    src.unlink()
+    return True
 
 
 def remove(rule_id: str, root: Path | None = None) -> bool:

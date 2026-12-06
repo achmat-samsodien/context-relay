@@ -2,32 +2,98 @@
 from __future__ import annotations
 
 import argparse
+import re
+import shlex
 import sys
+from datetime import date
 
 from . import checks, match, packets, stats, store
+from .secrets import looks_secret
 
 
 def _csv(s: str | None) -> list[str]:
     return [x.strip() for x in (s or "").split(",") if x.strip()]
 
 
+_STOP = {"a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "is", "are", "be", "use", "with", "it", "this", "that", "we", "do", "not", "never", "always"}
+_SPEC = ("exists", "absent", "contains", "lacks")
+
+
+def _tokens(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9_]+", text.lower()) if w not in _STOP}
+
+
+def _similar(a: str, b: str) -> bool:
+    ta, tb = _tokens(a), _tokens(b)
+    return bool(ta | tb) and len(ta & tb) / len(ta | tb) >= 0.5
+
+
+def _bad_until(v: str) -> str:
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        try:
+            date.fromisoformat(v)
+            return ""
+        except ValueError:
+            return "--until: not a real date"
+    return "" if v.split(None, 1)[0] in _SPEC else "--until must be YYYY-MM-DD or start with exists/absent/contains/lacks"
+
+
+def _bad_forbid(v: str) -> str:
+    try:
+        parts = shlex.split(v)
+        if len(parts) != 2:
+            return "--forbid must be '<Tool> \"<regex>\"'"
+        re.compile(parts[1])
+    except (ValueError, re.error) as e:
+        return f"--forbid invalid: {e}"
+    return ""
+
+
+def _validate(a: argparse.Namespace) -> str:
+    if any(looks_secret(v) for v in (a.rule, a.why, a.said, a.check, a.until, a.forbid)):
+        return "refusing to save: a field looks like a secret (value not shown). Remove it and retry."
+    return (_bad_until(a.until) if a.until else "") or (_bad_forbid(a.forbid) if a.forbid else "")
+
+
 def cmd_add(a: argparse.Namespace) -> int:
     root = store.project_dir()
+    for k in ("why", "said", "check", "until", "forbid"):
+        setattr(a, k, getattr(a, k) or "")
+    if err := _validate(a):
+        print(err, file=sys.stderr)
+        return 1
     existing = {r.id: r for r in store.load(root)}
+    paths, tasks = _csv(a.paths), _csv(a.tasks)
     rid = a.id or store.slug(a.rule)
+    if rid not in existing and not a.id:
+        twin = next((r for r in existing.values() if set(r.paths) == set(paths) and set(r.tasks) == set(tasks)
+                     and _similar(r.rule, a.rule)), None)
+        if twin:
+            rid = twin.id
     if a.overrides and a.overrides not in existing:
         print(f"warning: --overrides {a.overrides!r} is not a known rule id", file=sys.stderr)
-    r = existing.get(rid) or store.Rule(id=rid, rule=a.rule)
+    old = existing.get(rid)
+    r = old or store.Rule(id=rid, rule=a.rule)
+    was = r.rule
     r.rule, r.why = a.rule, a.why or r.why
-    r.paths, r.tasks = _csv(a.paths) or r.paths, _csv(a.tasks) or r.tasks
+    r.paths, r.tasks = paths or r.paths, tasks or r.tasks
     r.overrides, r.check = a.overrides or r.overrides, a.check or r.check
+    r.until, r.forbid = a.until or r.until, a.forbid or r.forbid
+    r.by, r.said = a.by, a.said or r.said
     if r.check:
         res = checks.run(r, root)
         if res and not res.ok:
             print(f"refusing to save: the check already fails ({res.detail}). Fix the check or the rule.", file=sys.stderr)
             return 1
-    path = store.save(r, root)
-    print(f"{'updated' if rid in existing else 'saved'} {rid} -> {path.relative_to(root)}")
+    try:
+        path = store.save(r, root)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(f"updated {rid} (was: {was})" if old else f"saved {rid} -> {path.relative_to(root)}")
+    if a.replaces:
+        done = store.retire(a.replaces, f"replaced by {rid}", root)
+        print(f"retired {a.replaces}" if done else f"warning: --replaces {a.replaces!r} not found", file=None if done else sys.stderr)
     return 0
 
 
@@ -86,6 +152,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--tasks", help="comma-separated keywords, e.g. 'migration,seed'")
     s.add_argument("--overrides", help="id of the broader rule this one is an exception to")
     s.add_argument("--check", help="self-check, e.g. 'exists pnpm-lock.yaml && absent package-lock.json'")
+    s.add_argument("--by", choices=["user", "claude"], default="user", help="who made the decision")
+    s.add_argument("--said", help="the user's exact words")
+    s.add_argument("--until", help="expiry: YYYY-MM-DD or a check spec (exists/absent/contains/lacks ...)")
+    s.add_argument("--forbid", help="block when matched: '<Tool> \"<regex>\"'")
+    s.add_argument("--replaces", help="id of an older rule to retire")
     s.set_defaults(fn=cmd_add)
     sub.add_parser("list", help="show rules and whether they still hold").set_defaults(fn=cmd_list)
     sub.add_parser("check", help="run every self-check").set_defaults(fn=cmd_check)

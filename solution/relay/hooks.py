@@ -109,7 +109,7 @@ def pre_tool(data: dict) -> None:
         q = json.loads(p.read_text()) if p.exists() else []
         q.append({"agent_type": tin.get("subagent_type") or "general-purpose",
                   "packet": packets.handoff(hits, rules), "rules": [r.id for r in hits]})
-        p.parent.mkdir(parents=True, exist_ok=True)
+        store.ensure_relay_dir(root)
         p.write_text(json.dumps(q[-20:]))
         stats.bump(sid, "handoffs", 1, root)
 

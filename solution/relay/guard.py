@@ -24,7 +24,7 @@ def _read(path: Path):
 
 
 def _write(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    store.ensure_relay_dir(path.parent.parent)
     path.write_text(json.dumps(data, indent=1))
 
 
