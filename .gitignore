@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# per-machine runtime state written by the hooks (rules themselves are meant to be committed)
+.relay/stats.json
+.relay/pending_handoffs.json

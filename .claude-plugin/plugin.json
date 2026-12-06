@@ -1,0 +1,21 @@
+{
+  "name": "context-relay",
+  "displayName": "Context Relay",
+  "version": "0.1.0",
+  "description": "Project memory that follows the work into every worker, keeps your exceptions, and checks itself for staleness.",
+  "author": {
+    "name": "Achmat Samsodien"
+  },
+  "repository": "https://github.com/achmat-samsodien/context-relay",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "context",
+    "subagents",
+    "rules",
+    "hooks"
+  ],
+  "network": {
+    "hosts": []
+  }
+}
