@@ -80,8 +80,9 @@ def check(tool: str, tin: dict, live: list, root: Path) -> tuple[str, str]:
             "If the rule is wrong, ask the user to drop or change it."), ""
 
 
-NUDGE = ("[context-relay] That command failed. Once you find what works, offer the user in one line to remember it "
-         "(`relay add` with --why, scope, and --forbid for the wrong form if it should never be run again).")
+NUDGE = ("[context-relay] That command failed. Find the form that works (package.json, README, config), run it, then "
+         "save it: `relay add \"<how to do this here>\" --why \"<what failed>\"`, adding --forbid for the wrong form. "
+         "Tell the user in one line.")
 
 
 def failure_nudge(sid: str, command: str, root: Path) -> str:

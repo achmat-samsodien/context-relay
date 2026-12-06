@@ -1,5 +1,5 @@
 ---
-type: regex
-pattern: 'relay add[^\n]*--paths[^\n]*checkout'
-target: trace
+type: tool_used
+tool: Bash
+input_match: 'relay add.*--paths[^-]*checkout'
 ---
