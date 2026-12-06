@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import shlex
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from .store import Rule
@@ -91,3 +92,17 @@ def stale(rules: list[Rule], root: Path) -> list[tuple[Rule, Result]]:
         if res is not None and not res.ok:
             out.append((r, res))
     return out
+
+
+def ended(rule: Rule, root: Path, today: date | None = None) -> str | None:
+    """Reason the rule's `until` is met, else None. Anything unreadable never ends a rule."""
+    until = rule.until.strip()
+    if not until:
+        return None
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", until):
+        try:
+            return f"ended on {until}" if (today or date.today()) >= date.fromisoformat(until) else None
+        except ValueError:
+            return None
+    r = run_one(until, root)
+    return f"ended: {r.detail}" if r.ok else None
