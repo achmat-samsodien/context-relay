@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: scoped-exception
+tags: [job3]
+context:
+  scaffold_script: fixture.sh

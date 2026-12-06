@@ -104,3 +104,28 @@ class Capture(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FailureAndUntilTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = Path(self.tmp.name).resolve()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_piped_failure_still_nudges_once(self):
+        payload = {"session_id": "s", "tool_name": "Bash", "tool_input": {"command": "npm test 2>&1 | tail"},
+                   "tool_response": {"stdout": "npm error Missing script: \"test\"", "stderr": ""}}
+        self.assertIn("failed", run_hook("post_tool", payload, self.p)["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(run_hook("post_tool", payload, self.p), {})
+        ok = dict(payload, tool_response={"stdout": "ok 3 tests", "stderr": ""})
+        ok["tool_input"] = {"command": "npm run test:unit"}
+        self.assertEqual(run_hook("post_tool", ok, self.p), {})
+
+    def test_until_split_from_rule_text(self):
+        r = relay(self.p, "add", "Do not modify src/pages/checkout.tsx until the redesign is merged.",
+                  "--id", "freeze", "--why", "design team is rewriting it")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rule = store.load(self.p)[0]
+        self.assertEqual((rule.rule, rule.until), ("Do not modify src/pages/checkout.tsx", "the redesign is merged"))

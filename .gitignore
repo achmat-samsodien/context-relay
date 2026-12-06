@@ -4,3 +4,4 @@ __pycache__/
 .relay/stats.json
 .relay/pending_handoffs.json
 .claude/worktrees/
+solution/evals/results/

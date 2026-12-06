@@ -6,6 +6,7 @@ swallows its own errors and exits 0.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -37,13 +38,32 @@ def _pending_path(root: Path) -> Path:
     return store.relay_dir(root) / "pending_handoffs.json"
 
 
+BIN = Path(__file__).resolve().parents[1] / "bin"
+
+
+def _expose_cli() -> str:
+    """Put `relay` on PATH for Claude's Bash calls. Some hosts don't add a plugin's bin/ themselves.
+
+    Returns a one-line fallback note (the full path) when the host gives us no env file to write to."""
+    import os
+    env_file = os.environ.get("CLAUDE_ENV_FILE")
+    if env_file:
+        with open(env_file, "a", encoding="utf-8") as f:
+            f.write(f'export PATH="{BIN}:$PATH"\n')
+        return ""
+    return f"[context-relay] If `relay` is not found, run it as `{BIN / 'relay'}`."
+
+
 def session_start(data: dict) -> None:
     root = _root(data)
+    cli_note = _expose_cli()
     ended = lifecycle.retire_ended(store.load(root), root)
     gone = {r.id for r, _ in ended}
     rules = [r for r in store.load(root) if r.id not in gone]
     fixes = claudemd.scan(root, rules)
     if not rules and not ended and not fixes:
+        if cli_note:
+            _out("SessionStart", cli_note)
         return
     parts, ctx = [], ""
     if rules or ended:
@@ -59,7 +79,7 @@ def session_start(data: dict) -> None:
     if fixes:
         parts.append(f"{len(fixes)} CLAUDE.md fixes" if parts else f"context-relay: {len(fixes)} CLAUDE.md fixes")
         ctx = (ctx + "\n" if ctx else "") + claudemd.render(fixes)
-    _out("SessionStart", ctx, ", ".join(parts))
+    _out("SessionStart", ctx + ("\n" + cli_note if cli_note else ""), ", ".join(parts))
 
 
 def user_prompt(data: dict) -> None:
@@ -155,6 +175,21 @@ def post_tool_failure(data: dict) -> None:
     _out("PostToolUseFailure", msg)
 
 
+# A piped command (`npm test | tail`) exits 0 even when it failed, so PostToolUseFailure never fires for it.
+FAILURE_MARK = re.compile(r"npm (error|ERR!)|ERR_PNPM|command not found|Missing script|Traceback \(most recent|"
+                          r"No such file or directory|ModuleNotFoundError|error TS\d+|FAIL(ED)?\b.*\btests?\b")
+
+
+def post_tool(data: dict) -> None:
+    if data.get("tool_name") != "Bash":
+        return
+    resp = data.get("tool_response") or {}
+    text = f"{resp.get('stdout', '')}\n{resp.get('stderr', '')}" if isinstance(resp, dict) else str(resp)
+    cmd = (data.get("tool_input") or {}).get("command", "")
+    if cmd and FAILURE_MARK.search(text[-20000:]):
+        _out("PostToolUse", guard.failure_nudge(data.get("session_id", ""), cmd, _root(data)))
+
+
 def _prompt_path(root: Path) -> Path:
     return store.relay_dir(root) / "last_prompt.json"
 
@@ -216,6 +251,7 @@ def stop(data: dict) -> None:
 
 HANDLERS = {
     "post_tool_failure": post_tool_failure,
+    "post_tool": post_tool,
     "session_start": session_start,
     "user_prompt": user_prompt,
     "stop": stop,

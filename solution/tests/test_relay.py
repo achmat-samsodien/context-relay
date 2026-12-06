@@ -12,8 +12,14 @@ sys.path.insert(0, str(ROOT))
 from relay import checks, match, stats, store  # noqa: E402
 
 
-def run_hook(handler: str, payload: dict, project: Path) -> dict:
+ENV_FILE = Path(tempfile.mkdtemp()) / "claude-env"  # Claude Code sets CLAUDE_ENV_FILE for SessionStart hooks
+
+
+def run_hook(handler: str, payload: dict, project: Path, env_file: bool = True) -> dict:
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(project))
+    env.pop("CLAUDE_ENV_FILE", None)
+    if env_file:
+        env["CLAUDE_ENV_FILE"] = str(ENV_FILE)
     p = subprocess.run([sys.executable, str(ROOT / "scripts/hook.py"), handler],
                        input=json.dumps(payload), capture_output=True, text=True, env=env, check=True)
     assert p.stderr == "", p.stderr
@@ -150,3 +156,17 @@ class HookTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CliOnPathTests(unittest.TestCase):
+    def test_session_start_puts_relay_on_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            ENV_FILE.unlink(missing_ok=True)
+            self.assertEqual(run_hook("session_start", {"session_id": "s"}, Path(d)), {})
+            self.assertIn(f'export PATH="{ROOT / "bin"}:$PATH"', ENV_FILE.read_text())
+
+    def test_fallback_note_without_env_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = run_hook("session_start", {"session_id": "s"}, Path(d), env_file=False)
+            self.assertIn(str(ROOT / "bin" / "relay"), out["hookSpecificOutput"]["additionalContext"])
+

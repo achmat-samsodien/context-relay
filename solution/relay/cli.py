@@ -56,11 +56,16 @@ def _validate(a: argparse.Namespace) -> str:
     return (_bad_until(a.until) if a.until else "") or (_bad_forbid(a.forbid) if a.forbid else "")
 
 
+UNTIL_IN_TEXT = re.compile(r"(.{8,}?)\s+until\s+(.{4,120})$", re.I | re.S)
+
+
 def cmd_add(a: argparse.Namespace) -> int:
     root = store.project_dir()
     for k in ("why", "said", "check", "until", "forbid"):
         setattr(a, k, getattr(a, k) or "")
     a.said = a.said or hooks.last_said(root)
+    if not a.until and (m := UNTIL_IN_TEXT.match(a.rule)):
+        a.rule, a.until = m.group(1).rstrip(" ,;"), m.group(2).rstrip(" .")  # "X until Y": Y is the end condition
     if err := _validate(a):
         print(err, file=sys.stderr)
         return 1
