@@ -13,6 +13,8 @@ def line(r: Rule, rules_by_id: dict[str, Rule] | None = None) -> str:
     if r.overrides:
         base = rules_by_id.get(r.overrides) if rules_by_id else None
         s += f" [this is an exception: here it replaces \"{base.rule if base else r.overrides}\"]"
+    if r.created:
+        s += f" [{r.by or 'user'}, {r.created[:10]}]"
     return s
 
 
@@ -57,9 +59,7 @@ def handoff(rules: list[Rule], all_rules: list[Rule]) -> str:
 
 
 CORRECTION_NUDGE = (
-    f"{HEADER} The user seems to be correcting you or stating a project rule. Do what they asked. "
-    "Then, in one short line, offer to remember it so they never have to say it again. If they agree, save it with "
-    "the `relay add` command (on PATH): scope it with --paths (globs) and/or --tasks (keywords) when it only "
-    "applies somewhere; when it is an exception to an existing rule, pass --overrides <that rule's id>; add --why; "
-    "and add --check when there is a cheap way to verify the fact later (exists/absent/contains/lacks <glob> \"regex\")."
+    f"{HEADER} Correction/rule? Do it, offer in one line to remember. If yes: "
+    "`relay add \"<rule>\" --said \"<their words>\" --why --paths/--tasks --overrides <id> "
+    "--until (temporary) --check (verifiable) --forbid '<Tool> \"<regex>\"' (block repeats)`. No secrets."
 )

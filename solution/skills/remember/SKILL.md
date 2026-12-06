@@ -1,14 +1,17 @@
 ---
 name: remember
-description: Save, scope, inspect or prune context-relay project rules. Use when the user corrects you, states a project rule or exception, says "remember", or asks what you remember or whether a rule is stale.
+description: Save, scope or prune project rules when the user corrects you, states a rule or exception, or says "remember".
 ---
 
-Context Relay stores project rules as markdown in `.relay/rules/`. Use the `relay` command (on PATH):
+Confirm in one line, then run `relay add "<rule>" [flags]`:
 
-- `relay add "<rule>" --why "<reason>" [--paths "glob,glob"] [--tasks "kw,kw"] [--overrides <rule-id>] [--check "<spec>"]`
-  - No `--paths`/`--tasks` means the rule applies everywhere. Scope it whenever it only applies somewhere.
-  - An exception ("use X, except in /legacy use Y") is its own rule with `--paths legacy/**` and `--overrides <id of the X rule>`.
-  - `--check` lets the rule prove itself later: `exists <glob>`, `absent <glob>`, `contains <glob> "regex"`, `lacks <glob> "regex"`, joined with ` && `. Prefer anchoring a rule to the file or symbol it is about, so a rename makes it go stale instead of silently wrong.
-- `relay list`, `relay check`, `relay drop <id>`, `relay stats`, `relay packet "<task text>"`.
+- `--said "<their exact words>"`, `--why "<reason>"`, `--by user|claude`
+- `--paths "glob,.."` / `--tasks "kw,.."`: scope (default everywhere; scope whenever you can)
+- `--overrides <id>`: this is an exception to that rule
+- `--replaces <id>`: retire an old rule this supersedes
+- `--until "YYYY-MM-DD"` or a check spec: temporary rule
+- `--check "<spec>"`: `exists|absent <glob>`, `contains|lacks <glob> "regex"`, joined by ` && `
+- `--forbid '<Tool> "<regex>"'`: block that tool call
+- Never store secrets; add refuses them.
 
-Keep each rule one sentence. Always confirm with the user in one line before saving.
+Also: `relay list|check|drop <id>|stats|packet "<task>"`. One sentence per rule.
