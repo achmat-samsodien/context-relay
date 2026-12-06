@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import checks, lifecycle, match, packets, stats, store
+from . import checks, guard, lifecycle, match, packets, stats, store
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 AGENT_TOOLS = {"Agent", "Task"}
@@ -75,16 +75,29 @@ def pre_tool(data: dict) -> None:
     stale_ids = {r.id for r, _ in checks.stale(rules, root)}
     live = [r for r in rules if r.id not in stale_ids]
 
+    deny, extra = guard.check(tool, tin, live, root)
+    if deny:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                 "permissionDecisionReason": deny}}))
+        return
+
     if tool in EDIT_TOOLS:
         path = tin.get("file_path") or tin.get("notebook_path") or ""
         if not path:
+            if extra:
+                _out("PreToolUse", extra)
             return
         hits = [r for r in match.for_file(live, path, root) if stats.first_time(sid, r.id, root)]
         if hits:
             stats.bump(sid, "rules_surfaced", len(hits), root)
             rel = match._rel(path, root)
-            _out("PreToolUse", packets.file_context(hits, rel, rules))
+            extra = (extra + "\n" if extra else "") + packets.file_context(hits, rel, rules)
+        if extra:
+            _out("PreToolUse", extra)
         return
+
+    if extra:
+        _out("PreToolUse", extra)
 
     if tool in AGENT_TOOLS:
         task = " ".join(str(tin.get(k, "")) for k in ("description", "prompt"))
@@ -119,7 +132,16 @@ def subagent_start(data: dict) -> None:
         _out("SubagentStart", packets.handoff(live, rules))
 
 
+def post_tool_failure(data: dict) -> None:
+    if data.get("tool_name") != "Bash" or data.get("is_interrupt"):
+        return
+    cmd = (data.get("tool_input") or {}).get("command", "")
+    msg = guard.failure_nudge(data.get("session_id", ""), cmd, _root(data)) if cmd else ""
+    _out("PostToolUseFailure", msg)
+
+
 HANDLERS = {
+    "post_tool_failure": post_tool_failure,
     "session_start": session_start,
     "user_prompt": user_prompt,
     "pre_tool": pre_tool,

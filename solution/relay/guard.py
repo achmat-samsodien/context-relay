@@ -1,0 +1,98 @@
+"""Enforcement: block a rule that keeps being broken (breaks.json), learn from failed commands (failures.json)."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from . import match, store
+
+REDACT = re.compile(r"(sk-[\w-]+|gh[pousr]_\w+|AKIA\w+|Bearer\s+\S+|password=\S+|token=\S+)", re.I)
+MAX_FAILURES = 20
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+
+
+def redact(text: str) -> str:
+    return REDACT.sub("[removed]", text)
+
+
+def _read(path: Path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=1))
+
+
+def forbid_of(rule) -> str:
+    v = getattr(rule, "forbid", "")
+    if v or not rule.source:
+        return v
+    # shortcut: store.parse may not carry `forbid` yet; read it from the file. Drop once store does.
+    m = re.search(r"^forbid:\s*(.+)$", rule.source.read_text(encoding="utf-8"), re.M)
+    return m.group(1).strip() if m else ""
+
+
+def _target(tool: str, tin: dict) -> str:
+    if tool in EDIT_TOOLS:
+        return tin.get("file_path") or tin.get("notebook_path") or ""
+    if tool == "Bash":
+        return tin.get("command", "")
+    return json.dumps(tin)
+
+
+def _violates(rule, tool: str, tin: dict) -> bool:
+    m = re.match(r'\s*(\w+)\s+"(.*)"\s*$', forbid_of(rule))
+    if not m or m.group(1) != tool:
+        return False
+    try:
+        return bool(re.search(m.group(2), _target(tool, tin)))
+    except re.error:
+        return False
+
+
+def check(tool: str, tin: dict, live: list, root: Path) -> tuple[str, str]:
+    """Returns (deny_reason, reminder); at most one is non-empty."""
+    hits = [r for r in live if _violates(r, tool, tin)]
+    if not hits:
+        return "", ""
+    if tool in EDIT_TOOLS:
+        scoped = match.for_file(live, _target(tool, tin), root)
+    else:
+        scoped = match.for_task(live, _target(tool, tin), root)
+    beaten = {r.overrides for r in scoped}
+    hits = [r for r in hits if r.id not in beaten]
+    if not hits:
+        return "", ""
+    path = store.relay_dir(root) / "breaks.json"
+    breaks = _read(path)
+    r = hits[0]
+    breaks[r.id] = n = breaks.get(r.id, 0) + 1
+    _write(path, breaks)
+    why = f" (why: {r.why})" if r.why else ""
+    if n == 1:
+        return "", f"[context-relay] This breaks rule {r.id}: {r.rule}{why}. Next time it will be blocked."
+    return (f"[context-relay] Blocked: {r.rule}{why}. Rule {r.id}, broken {n} times. "
+            "If the rule is wrong, ask the user to drop or change it."), ""
+
+
+NUDGE = ("[context-relay] That command failed. Once you find what works, offer the user in one line to remember it "
+         "(`relay add` with --why, scope, and --forbid for the wrong form if it should never be run again).")
+
+
+def failure_nudge(sid: str, command: str, root: Path) -> str:
+    cmd = redact(command)[:200]
+    path = store.relay_dir(root) / "failures.json"
+    data = _read(path)
+    seen = data.get(sid, [])
+    if cmd in seen:
+        return ""
+    data[sid] = (seen + [cmd])[-MAX_FAILURES:]
+    for old in list(data)[:-MAX_FAILURES]:  # newest sessions only, keeps the file small
+        del data[old]
+    _write(path, data)
+    return NUDGE
