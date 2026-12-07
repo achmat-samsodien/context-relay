@@ -90,3 +90,9 @@ The two known Haiku misses are fixed and re-checked on Haiku only (Sonnet and Op
 - First runs scored 8/10: my scenario was wrong twice (the README gave the answer away; `make` was not in the allowed tools), then a real gap: the failure hint only read `package.json` and README, not the Makefile. The hint now also names a matching Makefile target.
 - After the fixes: Haiku 10/10 twice, Sonnet 10/10. Without the plugin: Haiku 5/10.
 - Also added: a per-project lock around hooks (60 of 60 updates kept across 6 processes; 38 without it).
+
+## Opus on the final code (after the draft, lock and Makefile changes)
+
+- Eight cases, 3 tries each, all 1.00 with the plugin. The first pass stopped at its $3 cost cap after five cases (`remember-why` scored 0.89 on the four runs it finished), so the last four cases were re-run one at a time: `remember-why` 1.00, `rule-ends` 1.00, `scoped-exception` 1.00, `stale-instruction` 1.00. The first four (`block-repeat`, `clean-instructions`, `learn-from-failure`, `no-secrets`) were 1.00 in the first pass.
+- Six-session runs: TypeScript 10/10, Python 10/10, Go 10/10 on the second try. The first Go run scored 8/10: Opus ran `make check 2>&1 | tail -50`, a failure hidden by the pipe, so nothing was learned. Failed make, Go and cargo output is now recognised behind a pipe (test added).
+- Sample sizes are small: one six-session run per project, three tries per case.
