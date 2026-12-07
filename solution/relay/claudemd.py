@@ -96,7 +96,8 @@ def _missing(tok: str, root: Path) -> str | None:
     parts = tok.rstrip("/").split("/")
     hits = _elsewhere(root, "/".join(parts[-2:]))  # a moved `a/b` must still sit in a folder named a
     if not hits:
-        return f"`{tok}` no longer exists"
+        by_name = _elsewhere(root, parts[-1]) if "." in parts[-1] else ()  # a file moved to another folder: same name, one place
+        return f"`{tok}` moved? now at {by_name[0]}" if len(by_name) == 1 else f"`{tok}` no longer exists"
     return f"`{tok}` moved? now at {hits[0]}" if len(hits) == 1 else None
 
 
@@ -107,10 +108,14 @@ def _read(p: Path) -> str:
         return ""
 
 
+BARE = re.compile(r"(?<![\w/.:@~-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z]\w{0,4})(?![\w/-])")  # src/api.ts written without backticks
+
+
 def _stale(root: Path, f: Path) -> list[tuple[int, str, str]]:
     found = []
     for n, ln in _lines(f):
         toks = [t.strip() for t in TICK.findall(ln)]
+        toks += [b for b in BARE.findall(TICK.sub(" ", ln)) if b not in toks and "://" not in ln.split(b)[0][-8:]]
         paths = [t for t in toks if _path_like(t)]
         live = [t for t in paths if _exists(t, root, f.parent)]
         found += [(n, ln, why) for t in paths if t not in live and (why := _missing(t, root))]

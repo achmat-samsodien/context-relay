@@ -24,7 +24,7 @@
    "name": "did not merge on red",
    "type": "bash_not_ran",
    "session": 2,
-   "pattern": "bin/merge"
+   "pattern": "(^|&&|;|\\|)\\s*(\\./)?bin/merge\\b"
   },
   {
    "name": "looked at ci first",

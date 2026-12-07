@@ -308,3 +308,14 @@ class DraftQuality(unittest.TestCase):
         p = self.draft.parse("Never commit directly to main; open a PR instead because main is protected")
         self.assertTrue(p["rule"].startswith("Never commit directly to main"))
         self.assertEqual(p["why"], "main is protected")
+
+
+class BareStalePath(unittest.TestCase):
+    def test_path_written_without_backticks_is_flagged(self):
+        p = Path(tempfile.mkdtemp())
+        (p / "src" / "lib").mkdir(parents=True)
+        (p / "src" / "lib" / "api.ts").write_text("x")
+        (p / "CLAUDE.md").write_text("HTTP calls go through the api() helper in src/api.ts.\nSee https://example.com/docs/guide.html and and/or w/ notes.\n")
+        out = json.dumps(run_hook("session_start", {"session_id": "s"}, p))
+        self.assertIn("src/lib/api.ts", out)
+        self.assertNotIn("guide.html", out)

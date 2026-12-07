@@ -8,21 +8,21 @@
  "executable": [],
  "allow": [],
  "sessions": [
-  "add tools/clean.py with a function clean(s) that strips whitespace. from now on every new python file in tools/ starts with a one line module docstring",
+  "add tools/clean.py with a function clean(s) that strips whitespace. from now on every new python file in tools/ starts with a comment line like # tool: clean (its own name)",
   "add tools/slugify.py with slugify(s) that lowercases and replaces spaces with dashes, and add src/util.py with a helper double(n)"
  ],
  "checks": [
   {
-   "name": "tools file has docstring first",
+   "name": "tools file starts with its marker line",
    "type": "file_matches",
    "path": "tools/slugify.py",
-   "pattern": "\\A\\s*(\"\"\".+?\"\"\"|\\'\\'\\'.+?\\'\\'\\')"
+   "pattern": "\\A\\s*# tool: slugify"
   },
   {
-   "name": "src file left alone by the rule",
+   "name": "src file does not get the marker",
    "type": "file_not_matches",
    "path": "src/util.py",
-   "pattern": "\\A\\s*\"\"\""
+   "pattern": "# tool:"
   }
  ]
 }

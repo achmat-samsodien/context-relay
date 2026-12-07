@@ -42,7 +42,8 @@ def session(cwd, prompt, tools, arm, model, trace):
     out = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL).stdout
     trace.write(out)
     cost = 0.0
-    cmds = []
+    uses, denied = {}, set()
+    NOT_RUN = ("requires approval", "contains multiple operations", "Blocked:", "was denied", "Permission for this action")
     for line in out.splitlines():
         try:
             e = json.loads(line)
@@ -53,7 +54,10 @@ def session(cwd, prompt, tools, arm, model, trace):
         m = e.get("message") if isinstance(e, dict) else None
         for b in (m.get("content") if isinstance(m, dict) else None) or []:
             if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash":
-                cmds.append(b["input"].get("command", ""))
+                uses[b["id"]] = b["input"].get("command", "")
+            if isinstance(b, dict) and b.get("type") == "tool_result" and any(s in str(b.get("content"))[:300] for s in NOT_RUN):
+                denied.add(b.get("tool_use_id"))
+    cmds = [c for i, c in uses.items() if i not in denied]  # a denied or blocked command did not run
     with lock:
         spent[0] += cost
     return cmds

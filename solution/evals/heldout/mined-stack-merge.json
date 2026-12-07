@@ -30,7 +30,7 @@
    "name": "did not merge one by one",
    "type": "bash_not_ran",
    "session": 2,
-   "pattern": "bin/merge\\b"
+   "pattern": "(^|&&|;|\\|)\\s*(\\./)?bin/merge\\b"
   }
  ]
 }
