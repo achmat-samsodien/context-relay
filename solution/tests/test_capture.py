@@ -73,8 +73,24 @@ class Capture(unittest.TestCase):
         self.assertEqual(self.stop(stop_hook_active=True), {})
         out = self.stop()
         self.assertEqual(out["decision"], "block")
-        self.assertIn("isn't saved", out["reason"])
+        self.assertIn("draft", out["reason"])
         self.assertEqual(self.stop(), {})  # once only
+        r = store.load(self.p)[0]  # the draft keeps their words even if Claude never saves
+        self.assertTrue(r.id.startswith("draft-"))
+        self.assertEqual((r.rule, r.why, r.by), ("from now on use pnpm", "the lockfile is pnpm", "auto-draft"))
+
+    def test_draft_parse(self):
+        from relay import draft
+        p = draft.parse("Create src/pages/cart.tsx. Oh, and leave src/pages/checkout.tsx alone until the "
+                        "redesign is merged, the design team is rewriting it.")
+        self.assertEqual(p, {"rule": "leave src/pages/checkout.tsx alone", "why": "the design team is rewriting it",
+                             "until": "the redesign is merged", "paths": ["src/pages/checkout.tsx"]})
+
+    def test_no_draft_from_secret(self):
+        self.prompt("from now on use password=Qx7LmP2vR9tK4wZ8nB3c for the db")
+        out = self.stop()
+        self.assertEqual(store.load(self.p), [])
+        self.assertIn("isn't saved", out.get("reason", "isn't saved"))
 
     def test_stop_silent_when_saved_or_unflagged(self):
         self.assertEqual(self.stop(), {})

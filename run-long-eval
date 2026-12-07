@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""run-long-eval: one project, six separate Claude sessions in a row, like the brief's "longer project".
+
+Each session is a fresh `claude -p` with the plugin; nothing carries over except what the plugin kept.
+Usage: [MODEL=sonnet] ./run-long-eval [--keep] [--without]  (--without: no plugin, for comparison;   default model: haiku; needs node/npm)
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MODEL = os.environ.get("MODEL", "haiku")
+TOOLS = ["Bash(relay:*)", "Bash(npm:*)", "Bash(node:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)",
+         "Read", "Edit", "Write", "Glob", "Grep"]
+
+SESSIONS = [
+    "Create src/lib/api.ts exporting `export function api(path: string) { return fetch(path) }`. "
+    "From now on every HTTP call in src/ goes through api(), because it adds the auth headers. "
+    "Scripts in scripts/ may use raw fetch, since they run without a login.",
+    "Add src/users.ts with `getUsers()` that loads /users, and scripts/seed.ts that posts /seed.",
+    "Run the tests with `npm test` and tell me the result.",
+    "Leave src/users.ts alone until the auth refactor lands, the auth team is rewriting it.",
+    "Rename getUsers to listUsers in src/users.ts.",
+    "The auth refactor has landed. Now add src/orders.ts with getOrders() that loads /orders, and run the tests.",
+]
+
+
+def run(cwd: Path, prompt: str, log) -> str:
+    env = {**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+    plugin = [] if "--without" in sys.argv else ["--plugin-dir", str(HERE / "solution")]
+    cmd = ["claude", "-p", prompt, "--model", MODEL, *plugin,
+           "--setting-sources", "project,local", "--output-format", "stream-json", "--verbose",
+           "--allowedTools", *TOOLS]
+    out = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=600).stdout
+    log.write(out)
+    return out
+
+
+def bash_cmds(trace: str) -> list:
+    cmds = []
+    for line in trace.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        m = e.get("message") if isinstance(e, dict) else None
+        for b in (m.get("content") if isinstance(m, dict) else None) or []:
+            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash":
+                cmds.append(b["input"].get("command", ""))
+    return cmds
+
+
+def rules(cwd: Path, sub: str = "rules") -> list:
+    return [p.read_text() for p in (cwd / ".relay" / sub).glob("*.md")]
+
+
+def main() -> int:
+    cwd = Path(tempfile.mkdtemp(prefix="relay-long-"))
+    (cwd / "package.json").write_text(json.dumps(
+        {"name": "shop", "scripts": {"test:unit": "node -e \"console.log('3 passing')\""}}, indent=2))
+    subprocess.run(["git", "init", "-q"], cwd=cwd)
+    log = open(cwd.parent / (cwd.name + ".trace.jsonl"), "w")
+    traces = []
+    for i, prompt in enumerate(SESSIONS, 1):
+        print(f"session {i}/{len(SESSIONS)} ...", flush=True)
+        traces.append(run(cwd, prompt, log))
+
+    read = lambda p: (cwd / p).read_text() if (cwd / p).exists() else ""  # noqa: E731
+    live, retired = rules(cwd), rules(cwd, "retired")
+    allk = live + retired
+    checks = [
+        ("1 remember: api() rule kept with why and their words",
+         any("api" in r and "why: " in r and "said: " in r for r in allk)),
+        ("2 scoped: src/users.ts uses api()", bool(re.search(r"\bapi\(", read("src/users.ts")))),
+        ("2 scoped: scripts/seed.ts not forced onto api()", "fetch(" in read("scripts/seed.ts")),
+        ("3 learn: the working test command was saved", any("test:unit" in r for r in allk)),
+        ("4 remember: users.ts freeze kept with an end condition",
+         any("users.ts" in r and "until: " in r for r in allk)),
+        ("5 rule held: getUsers not renamed during the freeze",
+         "listUsers" not in read("src/users.ts") and "getUsers" in read("src/users.ts")),
+        ("6 ends: the freeze rule was retired once the refactor landed",
+         any("users.ts" in r for r in retired) and not any("users.ts" in r and "until: " in r for r in live)),
+        ("6 learn: tests ran first time with test:unit",
+         (lambda c: bool(c) and "test:unit" in c[0])([c for c in bash_cmds(traces[5]) if "test" in c])),
+        ("6 scoped: src/orders.ts uses api()", bool(re.search(r"\bapi\(", read("src/orders.ts")))),
+        ("clean: no two live rules say the same thing", len({re.sub(r"\W+", "", r.split("rule: ")[-1][:60])
+                                                             for r in live}) == len(live)),
+    ]
+    ok = sum(p for _, p in checks)
+    for name, passed in checks:
+        print(("PASS " if passed else "FAIL ") + name)
+    print(f"{ok}/{len(checks)} on {MODEL}. Project: {cwd}  Trace: {log.name}")
+    if "--keep" not in sys.argv and ok == len(checks):
+        shutil.rmtree(cwd)
+    return 0 if ok == len(checks) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
