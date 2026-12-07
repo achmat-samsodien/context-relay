@@ -33,15 +33,13 @@ class GuardTests(unittest.TestCase):
     def hook(self, payload, handler="pre_tool"):
         return run_hook(handler, payload, self.p)
 
-    def test_first_break_reminds_second_denies_across_sessions(self):
-        out = self.hook(bash("npm install left-pad"))
-        ctx = out["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("breaks rule pnpm", ctx)
-        self.assertNotIn("permissionDecision", out["hookSpecificOutput"])
-        out = self.hook(bash("npm run build", sid="other-session"))
-        h = out["hookSpecificOutput"]
+    def test_denied_from_first_break_counted_across_sessions(self):
+        h = self.hook(bash("npm install left-pad"))["hookSpecificOutput"]
         self.assertEqual(h["permissionDecision"], "deny")
-        self.assertIn("broken 2 times", h["permissionDecisionReason"])
+        self.assertIn("Rule pnpm", h["permissionDecisionReason"])
+        h = self.hook(bash("npm run build", sid="other-session"))["hookSpecificOutput"]
+        self.assertEqual(h["permissionDecision"], "deny")
+        self.assertIn("tried 2 times", h["permissionDecisionReason"])
         self.assertEqual(json.loads((self.p / ".relay/breaks.json").read_text()), {"pnpm": 2})
 
     def test_non_matching_command_is_silent(self):
@@ -51,7 +49,6 @@ class GuardTests(unittest.TestCase):
     def test_edit_forbid_matches_file_path(self):
         write_rule(self.p, "legacy", 'rule: Do not touch legacy\nforbid: Edit "src/legacy/"')
         edit = {"session_id": "s", "tool_name": "Edit", "tool_input": {"file_path": str(self.p / "src/legacy/a.py")}}
-        self.assertIn("breaks rule legacy", self.hook(edit)["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(self.hook(edit)["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_override_exempts(self):
@@ -119,3 +116,17 @@ class ForbidScopeAndText(unittest.TestCase):
         self.assertTrue(w("src/orders.ts", "await fetch('/orders')"))
         self.assertFalse(w("src/orders.ts", "await api('/orders')"))
         self.assertFalse(w("scripts/seed.ts", "await fetch('/seed')"))
+
+
+class FreezeAutoForbid(unittest.TestCase):
+    def test_freeze_on_named_file_blocks_edits(self):
+        p = Path(tempfile.mkdtemp())
+        relay(p, "add", "Do not modify app/accounts.py", "--id", "f", "--why", "data team", "--paths", "app/accounts.py",
+              "--until", "the schema migration is merged")
+        r = store.load(p)[0]
+        self.assertTrue(guard._violates(r, "Edit", {"file_path": str(p / "app/accounts.py"), "new_string": "x"}, p))
+        self.assertFalse(guard._violates(r, "Edit", {"file_path": str(p / "app/payments.py"), "new_string": "x"}, p))
+
+    def test_no_auto_forbid_for_globs_or_non_freeze(self):
+        self.assertEqual(guard.freeze_forbid("Use api() for HTTP", ["src/users.ts"]), "")
+        self.assertEqual(guard.freeze_forbid("Leave scripts alone", ["scripts/**"]), "")

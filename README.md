@@ -30,16 +30,18 @@ One instruction you'd otherwise have to repeat, kept as a small markdown file in
 id: leave-src-pages-checkout-tsx-alone
 rule: Leave src/pages/checkout.tsx alone
 why: the design team is rewriting it
+applies: files matching src/pages/checkout.tsx
+source: stated by the user on 2026-12-07 (their words below)
 paths: src/pages/checkout.tsx
 until: the redesign is merged
-forbid: Edit "src/pages/checkout\.tsx"
+forbid: Edit|Write|MultiEdit|NotebookEdit "(^|/)(src/pages/checkout\.tsx)$"
 by: user
 said: Oh, and leave src/pages/checkout.tsx alone until the redesign is merged, the design team is rewriting it.
 created: 2026-12-07T09:14Z
 ---
 ```
 
-Every rule has a reason (`why`) and where it came from (`by`, `said`, `created`). The rest is optional: scope (`paths`, `tasks`), an exception to another rule (`overrides`), an end condition (`until`), a self-check that proves it's still true (`check`), and an action to block (`forbid`).
+Every rule has a reason (`why`), where it applies (`applies`, in words) and where it came from (`source`, `by`, `said`, `created`). The rest is optional: scope (`paths`, `tasks`), an exception to another rule (`overrides`), an end condition (`until`), a self-check that proves it's still true (`check`), and an action to block (`forbid`).
 
 ## The six jobs
 
@@ -50,7 +52,7 @@ Every rule has a reason (`why`) and where it came from (`by`, `said`, `created`)
 | **Apply a rule only where it belongs** | Rules scoped by `paths` appear only right before Claude edits a matching file; rules scoped by `tasks` appear only when your prompt matches. An `overrides` rule beats the broader one inside its scope (`scripts/**` uses `fetch`, everything else uses `api()`). Subagents get a **handoff packet** of just the rules that match their task. Each rule is shown once per session. |
 | **Learn from what went wrong** | When a shell command fails (also when a pipe hides the exit code), a hook asks Claude to find the form that works, run it, and save it as a rule, with `--forbid` for the wrong form. If Claude finds it but doesn't save it, the Stop hook keeps it itself ("Use `npm run test:unit`, not `npm test`", with the error as the reason). Next session, it's right the first time. |
 | **Keep the instructions clean** | A new rule that says nearly the same as one with the same scope **updates** it instead of adding a twin; `--replaces <id>` retires the one it supersedes, and an "exception" with the same scope as its rule is treated as a replacement. CLAUDE.md contradictions and duplicates are flagged for an in-place fix. |
-| **Stop a rule being broken again** | A rule with `forbid: '<Tool> "<regex>"'` is checked before every tool call. The first break gets a reminder; the next is **blocked** (the tool call is denied with the rule and its reason). |
+| **Stop a rule being broken again** | A rule with `forbid: '<Tool> "<regex>"'` is checked before every tool call. The rule itself is the reminder (shown at session start and right before a matching edit); breaking it is **blocked**: the tool call is denied with the rule and its reason, and repeat attempts are counted. |
 
 And it **never keeps a secret**: anything that looks like a key, token or password is refused by `relay add`, never written into a draft, and stripped from the stored prompt.
 
@@ -86,9 +88,9 @@ relay list | check | end <id> "<what happened>" | drop <id> | stats | packet "<t
 
 ## Evidence
 
-- **Unit tests:** `python3 -m unittest discover -s solution/tests` (75 tests).
+- **Unit tests:** `python3 -m unittest discover -s solution/tests` (83 tests).
 - **One job per case:** `./run-evals` runs 8 `claude plugin eval` cases with and without the plugin, 3 tries each. Haiku, Sonnet and Opus all score 1.00 with the plugin (mean gain +0.71 to +0.76). See [solution/evals/RESULTS.md](solution/evals/RESULTS.md) for Sonnet and Opus.
-- **A longer project:** `./run-long-eval` runs six fresh sessions in a row on one project (a rule and its exception, a failing test command, a freeze with an end condition, an attempt to break it, the freeze ending) and checks what was kept and done. 10/10 with the plugin on Haiku, Sonnet and Opus; 5/10 without.
+- **A longer project:** `./run-long-eval ts|py` runs six fresh sessions in a row on one project, TypeScript or Python (a rule and its exception, a failing test command, a freeze with an end condition, an attempt to break it, the freeze ending) and checks what was kept and done. With the plugin: 10/10 on Sonnet and Opus in all 12 runs, and on Haiku in 5 of 6 runs (one 9/10). Without the plugin: 5/10 on every project and model tried.
 
 Set `MODEL=sonnet` or `MODEL=opus` for either script.
 

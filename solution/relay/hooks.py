@@ -93,10 +93,27 @@ def user_prompt(data: dict) -> None:
     tasked = _task_rules(root, sid, prompt)
     if tasked:
         parts.append(tasked)
+    parts += [packets.UNTIL_MET.format(id=r.id, until=r.until) for r in _until_met(root, prompt)]
     if corr or dec:
         stats.bump(sid, "corrections" if corr else "decisions", 1, root)
         parts.append(packets.CORRECTION_NUDGE)
     _out("UserPromptSubmit", "\n".join(parts))
+
+
+def _stems(text: str) -> set:
+    return {w[:4] for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) >= 4}
+
+
+def _until_met(root: Path, prompt: str) -> list:
+    """Live rules whose plain-words end condition the prompt seems to report ("the auth refactor has landed")."""
+    said = _stems(prompt)
+    hits = []
+    for r in store.load(root):
+        want = _stems(r.until) if checks.manual_until(r.until) else set()
+        hit = len(want & said)
+        if len(want) >= 2 and (hit * 3 >= len(want) * 2 or hit >= 3):
+            hits.append(r)
+    return hits[:2]
 
 
 def pre_tool(data: dict) -> None:
@@ -177,7 +194,7 @@ def post_tool_failure(data: dict) -> None:
 
 # A piped command (`npm test | tail`) exits 0 even when it failed, so PostToolUseFailure never fires for it.
 FAILURE_MARK = re.compile(r"npm (error|ERR!)|ERR_PNPM|command not found|Missing script|Traceback \(most recent|"
-                          r"No such file or directory|ModuleNotFoundError|error TS\d+|FAIL(ED)?\b.*\btests?\b")
+                          r"No such file or directory|ModuleNotFoundError|No module named|error TS\d+|FAIL(ED)?\b.*\btests?\b")
 
 
 def post_tool(data: dict) -> None:
@@ -258,12 +275,18 @@ def stop(data: dict) -> None:
         print(json.dumps({"decision": "block", "reason": reason}))
 
 
+def _core(cmd: str) -> str:
+    """The command itself, without output plumbing (`2>&1 | tail -40`)."""
+    return re.sub(r"\s*\d?>&\d", "", cmd.split("|")[0]).strip()
+
+
 def _keep_fix(root: Path, sid: str) -> bool:
     """A command failed and another form worked, but no rule was saved since: keep it, and have Claude say so."""
     fix = guard.take_fix(sid, root)
     if not fix or any(p.stat().st_mtime >= fix["t"] for p in store.rules_dir(root).glob("*.md")):
         return False
     err = fix["err"].split("\n")[0] or "it failed"
+    fix = {**fix, "cmd": _core(fix["cmd"]), "fix": _core(fix["fix"])}
     rule = store.Rule(id=store.slug("run " + fix["fix"])[:48], rule=f"Use `{fix['fix']}`, not `{fix['cmd']}`",
                       why=f"`{fix['cmd']}` failed here: {err}", by="auto-learned", said=last_said(root))
     try:

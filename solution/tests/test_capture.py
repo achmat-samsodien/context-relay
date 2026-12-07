@@ -206,3 +206,54 @@ class LearnedAtStop(unittest.TestCase):
         relay(p, "add", "Run tests with npm run test:unit", "--why", "npm test has no script")
         self.assertEqual(run_hook("stop", {"session_id": "s"}, p), {})
         self.assertEqual(len(store.load(p)), 1)
+
+
+class PipedPythonFailure(unittest.TestCase):
+    def test_missing_module_through_a_pipe(self):
+        p = Path(tempfile.mkdtemp())
+        out = run_hook("post_tool", {"session_id": "s", "tool_name": "Bash", "tool_input": {"command": "python3 -m pytest | tail"},
+                                     "tool_response": {"stdout": "python3: No module named pytest", "stderr": ""}}, p)
+        self.assertIn("failed", json.dumps(out))
+
+
+class UntilMet(unittest.TestCase):
+    def test_prompt_reporting_the_end_condition_nudges(self):
+        p = Path(tempfile.mkdtemp())
+        relay(p, "add", "Leave src/users.ts alone", "--id", "freeze", "--why", "auth team", "--until", "the auth refactor lands")
+        out = json.dumps(run_hook("user_prompt", {"session_id": "s", "prompt": "The auth refactor has landed. Add orders."}, p))
+        self.assertIn("relay end freeze", out)
+        quiet = json.dumps(run_hook("user_prompt", {"session_id": "s", "prompt": "add an orders page"}, p))
+        self.assertNotIn("relay end", quiet)
+
+
+class UntilPrefix(unittest.TestCase):
+    def test_plain_words_prefix_stripped(self):
+        p = Path(tempfile.mkdtemp())
+        relay(p, "add", "Leave users.ts alone", "--id", "f", "--why", "x", "--until", "plain words: auth refactor lands")
+        self.assertEqual(store.load(p)[0].until, "auth refactor lands")
+
+
+class LearnedCommandIsClean(unittest.TestCase):
+    def test_pipes_and_redirects_dropped(self):
+        from relay import hooks
+        self.assertEqual(hooks._core("python3 -m unittest discover -s tests 2>&1 | tail -40"),
+                         "python3 -m unittest discover -s tests")
+
+
+class LastFixWins(unittest.TestCase):
+    def test_install_is_not_the_fix_and_last_success_wins(self):
+        p = Path(tempfile.mkdtemp())
+        bash = lambda c, o: run_hook("post_tool", {"session_id": "s", "tool_name": "Bash", "tool_input": {"command": c},
+                                                   "tool_response": {"stdout": o, "stderr": ""}}, p)  # noqa: E731
+        bash("python3 -m pytest | tail", "No module named pytest")
+        bash("python3 -m pip install pytest | tail", "error: externally-managed-environment")
+        bash("python3 -m pip install --user pytest | tail", "ok")
+        bash("python3 -m unittest discover -s tests", "OK")
+        run_hook("stop", {"session_id": "s"}, p)
+        self.assertEqual(store.load(p)[0].rule, "Use `python3 -m unittest discover -s tests`, not `python3 -m pytest`")
+
+    def test_until_drops_trailing_reason(self):
+        p = Path(tempfile.mkdtemp())
+        relay(p, "add", "Leave accounts.py alone", "--id", "f", "--why", "x",
+              "--until", "the schema migration is merged; the data team is changing it")
+        self.assertEqual(store.load(p)[0].until, "the schema migration is merged")

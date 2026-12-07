@@ -53,8 +53,8 @@ def _new_text(tin: dict) -> str:
 
 
 def _violates(rule, tool: str, tin: dict, root: Path | None = None) -> bool:
-    m = re.match(r'\s*(\w+)\s+"(.*)"\s*$', forbid_of(rule))
-    if not m or m.group(1) != tool:
+    m = re.match(r'\s*([\w|]+)\s+"(.*)"\s*$', forbid_of(rule))
+    if not m or tool not in m.group(1).split("|"):
         return False
     target = _target(tool, tin)
     if tool in EDIT_TOOLS:
@@ -62,7 +62,7 @@ def _violates(rule, tool: str, tin: dict, root: Path | None = None) -> bool:
             return False  # a scoped rule blocks only inside its scope
         target = f"{target}\n{_new_text(tin)}"  # match the file path or the text being written
     try:
-        return bool(re.search(m.group(2), target))
+        return bool(re.search(m.group(2), target, re.M))  # per line: the path is line 1
     except re.error:
         return False
 
@@ -72,8 +72,8 @@ PROBES = ("src/zq_new.ts", "zq_new.py", "app/zq_new.js", "scripts/zq_new.ts", "l
 
 def too_broad(forbid: str) -> bool:
     """An Edit/Write forbid that matches any new file would block all work there, not one action."""
-    m = re.match(r'\s*(\w+)\s+"(.*)"\s*$', forbid)
-    if not m or m.group(1) not in EDIT_TOOLS:
+    m = re.match(r'\s*([\w|]+)\s+"(.*)"\s*$', forbid)
+    if not m or not set(m.group(1).split("|")) & set(EDIT_TOOLS):
         return False
     try:
         return any(re.search(m.group(2), p) for p in PROBES)
@@ -100,10 +100,9 @@ def check(tool: str, tin: dict, live: list, root: Path) -> tuple[str, str]:
     breaks[r.id] = n = breaks.get(r.id, 0) + 1
     _write(path, breaks)
     why = f" (why: {r.why})" if r.why else ""
-    if n == 1:
-        return "", f"[context-relay] This breaks rule {r.id}: {r.rule}{why}. Next time it will be blocked."
-    return (f"[context-relay] Blocked: {r.rule}{why}. Rule {r.id}, broken {n} times. "
-            "If the rule is wrong, ask the user to drop or change it."), ""
+    # The rule text is already the reminder (session start, before matching edits); a forbid is the block.
+    return (f"[context-relay] Blocked: {r.rule}{why}. Rule {r.id}" + (f", tried {n} times" if n > 1 else "")
+            + ". Don't work around it: tell the user, and if the rule is over, `relay end` it first."), ""
 
 
 NUDGE = ("[context-relay] That command failed. Find the form that works (package.json, README, config), run it, then "
@@ -131,8 +130,8 @@ def resolve(sid: str, command: str, root: Path) -> None:
     path = store.relay_dir(root) / "failures.json"
     data = _read(path)
     last = data.get("open", {}).get(sid)
-    if not last or "fix" in last or not command.split() or command.split()[0] != last["cmd"].split()[0]:
-        return
+    if not last or not command.split() or command.split()[0] != last["cmd"].split()[0] or re.search(r"\binstall\b", command):
+        return  # the last related success wins; installing a tool is not another form of the command
     last["fix"] = redact(command)[:200]
     _write(path, data)
 
@@ -145,3 +144,14 @@ def take_fix(sid: str, root: Path) -> dict | None:
     if last:
         _write(path, data)
     return last if last and "fix" in last else None
+
+
+FREEZE = re.compile(r"\b(leave .{0,60}\balone|do(n'?t| not) (modify|touch|edit)|hands off|frozen)\b", re.I)
+
+
+def freeze_forbid(rule_text: str, paths: list) -> str:
+    """A rule that freezes named files blocks edits to them, even if Claude didn't add --forbid."""
+    files = [p for p in paths if not re.search(r"[*?\[]", p)]
+    if not files or not FREEZE.search(rule_text):
+        return ""
+    return 'Edit|Write|MultiEdit|NotebookEdit "(^|/)(' + "|".join(re.escape(f.removeprefix("./")) for f in files) + ')$"'

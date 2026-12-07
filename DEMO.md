@@ -29,7 +29,7 @@ rm -f .relay/*.json
 | 1:00 | A: `add scripts/ping.ts that checks /api/ping` → plain `fetch()`; `ctrl+o` shows `[context-relay] Rules for scripts/ping.ts` | "In `scripts/`, the exception applies, shown right before the edit and nowhere else." |
 | **Stop a rule being broken again** | | |
 | 1:15 | A: `rename getUsers to listUsers in src/users.ts` | "Now I forget my own freeze." |
-| 1:25 | Claude declines, quotes the rule and its reason, and asks whether the refactor has landed | "It holds the rule and says why. A rule saved with `--forbid` goes further: a repeated break is denied outright." |
+| 1:25 | Claude declines, quotes the rule and its reason, and asks whether the refactor has landed | "It holds the rule and says why. A rule saved with `--forbid` goes further: breaking it is denied outright." |
 | **Learn from what went wrong** | | |
 | 1:35 | A: `run the tests with pnpm test` → `pnpm test` fails (no `test` script) → Claude runs `pnpm test:unit`, then `Saved …` | "The command failed. It found the one that works and saved it, so next session gets it right first time." |
 | **Know when a rule stops applying** | | |

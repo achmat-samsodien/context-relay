@@ -81,3 +81,5 @@ STOP_DRAFT = (f"{HEADER} The user stated a rule/decision this turn and it wasn't
               "(run on its own).")
 STOP_LEARNED = (f"{HEADER} Learned from the failed command and saved `{{id}}`: {{rule}}. Tell the user in one line; "
                 "if it's wrong, fix it with `relay add ... --replaces {id}` or `relay drop {id}`.")
+UNTIL_MET = (f"{HEADER} The user may be saying rule {{id}} has ended (until: {{until}}). "
+             "If so, run `relay end {id} \"<what happened>\"` first.")

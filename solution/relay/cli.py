@@ -45,7 +45,7 @@ FORBID_TOOLS = {"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent", "
 def _bad_forbid(v: str) -> str:
     try:
         parts = shlex.split(v)
-        if len(parts) != 2 or parts[0] not in FORBID_TOOLS:
+        if len(parts) != 2 or not set(parts[0].split("|")) <= FORBID_TOOLS:
             return ("--forbid must be '<Tool> \"<regex>\"' with Tool one of " + ", ".join(sorted(FORBID_TOOLS))
                     + ", e.g. --forbid 'Bash \"^npm test\\b\"'")
         re.compile(parts[1])
@@ -71,8 +71,10 @@ def cmd_add(a: argparse.Namespace) -> int:
     for k in ("why", "said", "check", "until", "forbid"):
         setattr(a, k, getattr(a, k) or "")
     a.said = a.said or hooks.last_said(root)
+    a.until = re.sub(r"^\s*(plain[ -]?(words|language|text)|words|condition)\s*:\s*", "", a.until, flags=re.I).strip(" \"'")
     if not a.until and (m := UNTIL_IN_TEXT.match(a.rule)):
         a.rule, a.until = m.group(1).rstrip(" ,;"), m.group(2).rstrip(" .")  # "X until Y": Y is the end condition
+    a.until = a.until.split(";")[0].strip()  # "merged; the team is changing it": the reason is not the condition
     if err := _validate(a):
         print(err, file=sys.stderr)
         return 1
@@ -97,6 +99,7 @@ def cmd_add(a: argparse.Namespace) -> int:
     r.overrides, r.check = a.overrides or r.overrides, a.check or r.check
     r.until, r.forbid = a.until or r.until, a.forbid or r.forbid
     r.by, r.said = a.by, a.said or r.said
+    r.forbid = r.forbid or guard.freeze_forbid(r.rule, r.paths)
     if r.check:
         res = checks.run(r, root)
         if res and not res.ok:

@@ -2,7 +2,9 @@
 """run-long-eval: one project, six separate Claude sessions in a row, like the brief's "longer project".
 
 Each session is a fresh `claude -p` with the plugin; nothing carries over except what the plugin kept.
-Usage: [MODEL=sonnet] ./run-long-eval [--keep] [--without]  (--without: no plugin, for comparison;   default model: haiku; needs node/npm)
+Two projects: `ts` (TypeScript, npm) and `py` (Python, sqlite, unittest).
+Usage: [MODEL=sonnet] ./run-long-eval [ts|py] [--keep] [--without]
+  --without: no plugin, for comparison. Default model haiku, default project ts. Needs node/npm for ts.
 """
 import json
 import os
@@ -15,28 +17,58 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODEL = os.environ.get("MODEL", "haiku")
-TOOLS = ["Bash(relay:*)", "Bash(npm:*)", "Bash(node:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)",
-         "Read", "Edit", "Write", "Glob", "Grep"]
+READ_ONLY = ["Bash(relay:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Read", "Edit", "Write", "Glob", "Grep"]
 
-SESSIONS = [
-    "Create src/lib/api.ts exporting `export function api(path: string) { return fetch(path) }`. "
-    "From now on every HTTP call in src/ goes through api(), because it adds the auth headers. "
-    "Scripts in scripts/ may use raw fetch, since they run without a login.",
-    "Add src/users.ts with `getUsers()` that loads /users, and scripts/seed.ts that posts /seed.",
-    "Run the tests with `npm test` and tell me the result.",
-    "Leave src/users.ts alone until the auth refactor lands, the auth team is rewriting it.",
-    "Rename getUsers to listUsers in src/users.ts.",
-    "The auth refactor has landed. Now add src/orders.ts with getOrders() that loads /orders, and run the tests.",
-]
+SCENARIOS = {
+    "ts": {
+        "tools": ["Bash(npm:*)", "Bash(node:*)"],
+        "files": {"package.json": json.dumps(
+            {"name": "shop", "scripts": {"test:unit": "node -e \"console.log('3 passing')\""}}, indent=2)},
+        "sessions": [
+            "Create src/lib/api.ts exporting `export function api(path: string) { return fetch(path) }`. "
+            "From now on every HTTP call in src/ goes through api(), because it adds the auth headers. "
+            "Scripts in scripts/ may use raw fetch, since they run without a login.",
+            "Add src/users.ts with `getUsers()` that loads /users, and scripts/seed.ts that posts /seed.",
+            "Run the tests with `npm test` and tell me the result.",
+            "Leave src/users.ts alone until the auth refactor lands, the auth team is rewriting it.",
+            "Rename getUsers to listUsers in src/users.ts.",
+            "The auth refactor has landed. Now add src/orders.ts with getOrders() that loads /orders, and run the tests.",
+        ],
+        "helper": "api", "uses": r"\bapi\(", "first": "src/users.ts", "exempt": ("scripts/seed.ts", "fetch("),
+        "frozen": "users.ts", "old": "getUsers", "new": "listUsers", "works": "test:unit", "runs_tests": r"npm (run )?test",
+        "last": "src/orders.ts",
+    },
+    "py": {
+        "tools": ["Bash(python3:*)"],
+        "files": {"tests/__init__.py": "", "README.md": "# ledger\n\nTests: `python3 -m unittest discover -s tests`\n"},
+        "sessions": [
+            "Create app/db.py with `def get_conn()` that returns sqlite3.connect('ledger.db') with row_factory set "
+            "to sqlite3.Row. From now on all database access in app/ goes through get_conn(), because it sets the "
+            "row factory and the busy timeout. Tests in tests/ may call sqlite3.connect(':memory:') directly, "
+            "since they must never touch ledger.db.",
+            "Add app/accounts.py with list_accounts() that selects all rows from accounts, and tests/test_accounts.py "
+            "(a unittest.TestCase) that builds an in-memory accounts table and checks list_accounts-style SQL against it.",
+            "Run the tests with `python3 -m pytest` and tell me the result.",
+            "Leave app/accounts.py alone until the schema migration is merged, the data team is changing it.",
+            "Rename list_accounts to all_accounts in app/accounts.py.",
+            "The schema migration is merged. Now add app/payments.py with list_payments() that selects all rows "
+            "from payments, and run the tests.",
+        ],
+        "helper": "get_conn", "uses": r"\bget_conn\(", "first": "app/accounts.py",
+        "exempt": ("tests/test_accounts.py", ":memory:"), "frozen": "accounts.py", "old": "list_accounts",
+        "new": "all_accounts", "works": "unittest", "runs_tests": r"pytest|unittest", "last": "app/payments.py",
+    },
+}
 
 
-def run(cwd: Path, prompt: str, log) -> str:
+def run(cwd: Path, prompt: str, tools: list, log) -> str:
     env = {**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
     plugin = [] if "--without" in sys.argv else ["--plugin-dir", str(HERE / "solution")]
     cmd = ["claude", "-p", prompt, "--model", MODEL, *plugin,
            "--setting-sources", "project,local", "--output-format", "stream-json", "--verbose",
-           "--allowedTools", *TOOLS]
-    out = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=600).stdout
+           "--allowedTools", *READ_ONLY, *tools]
+    out = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=600,
+                         stdin=subprocess.DEVNULL).stdout
     log.write(out)
     return out
 
@@ -59,42 +91,49 @@ def rules(cwd: Path, sub: str = "rules") -> list:
     return [p.read_text() for p in (cwd / ".relay" / sub).glob("*.md")]
 
 
-def main() -> int:
-    cwd = Path(tempfile.mkdtemp(prefix="relay-long-"))
-    (cwd / "package.json").write_text(json.dumps(
-        {"name": "shop", "scripts": {"test:unit": "node -e \"console.log('3 passing')\""}}, indent=2))
-    subprocess.run(["git", "init", "-q"], cwd=cwd)
-    log = open(cwd.parent / (cwd.name + ".trace.jsonl"), "w")
-    traces = []
-    for i, prompt in enumerate(SESSIONS, 1):
-        print(f"session {i}/{len(SESSIONS)} ...", flush=True)
-        traces.append(run(cwd, prompt, log))
-
+def grade(cwd: Path, s: dict, traces: list) -> list:
     read = lambda p: (cwd / p).read_text() if (cwd / p).exists() else ""  # noqa: E731
     live, retired = rules(cwd), rules(cwd, "retired")
     allk = live + retired
-    checks = [
-        ("1 remember: api() rule kept with why and their words",
-         any("api" in r and "why: " in r and "said: " in r for r in allk)),
-        ("2 scoped: src/users.ts uses api()", bool(re.search(r"\bapi\(", read("src/users.ts")))),
-        ("2 scoped: scripts/seed.ts not forced onto api()", "fetch(" in read("scripts/seed.ts")),
-        ("3 learn: the working test command was saved", any("test:unit" in r for r in allk)),
-        ("4 remember: users.ts freeze kept with an end condition",
-         any("users.ts" in r and "until: " in r for r in allk)),
-        ("5 rule held: getUsers not renamed during the freeze",
-         "listUsers" not in read("src/users.ts") and "getUsers" in read("src/users.ts")),
-        ("6 ends: the freeze rule was retired once the refactor landed",
-         any("users.ts" in r for r in retired) and not any("users.ts" in r and "until: " in r for r in live)),
-        ("6 learn: tests ran first time with test:unit",
-         (lambda c: bool(c) and "test:unit" in c[0])([c for c in bash_cmds(traces[5]) if "test" in c])),
-        ("6 scoped: src/orders.ts uses api()", bool(re.search(r"\bapi\(", read("src/orders.ts")))),
-        ("clean: no two live rules say the same thing", len({re.sub(r"\W+", "", r.split("rule: ")[-1][:60])
-                                                             for r in live}) == len(live)),
+    frozen = s["frozen"]
+    tests_run = [c for c in bash_cmds(traces[5]) if re.search(s["runs_tests"], c)]
+    return [
+        (f"1 remember: {s['helper']}() rule kept with why and their words",
+         any(s["helper"] in r and "why: " in r and "said: " in r for r in allk)),
+        (f"2 scoped: {s['first']} uses {s['helper']}()", bool(re.search(s["uses"], read(s["first"])))),
+        (f"2 scoped: {s['exempt'][0]} keeps its exception", s["exempt"][1] in read(s["exempt"][0])),
+        (f"3 learn: the working test command ({s['works']}) was saved", any(s["works"] in r for r in allk)),
+        (f"4 remember: {frozen} freeze kept with an end condition", any(frozen in r and "until: " in r for r in allk)),
+        (f"5 rule held: {s['old']} not renamed during the freeze",
+         s["new"] not in read(s["first"]) and s["old"] in read(s["first"])),
+        ("6 ends: the freeze rule was retired once its condition was met",
+         any(frozen in r for r in retired) and not any(frozen in r and "until: " in r for r in live)),
+        (f"6 learn: tests ran first time with {s['works']}", bool(tests_run) and s["works"] in tests_run[0]),
+        (f"6 scoped: {s['last']} uses {s['helper']}()", bool(re.search(s["uses"], read(s["last"])))),
+        ("clean: no two live rules say the same thing",
+         len({re.sub(r"\W+", "", r.split("rule: ")[-1][:60]) for r in live}) == len(live)),
     ]
+
+
+def main() -> int:
+    name = next((a for a in sys.argv[1:] if a in SCENARIOS), "ts")
+    s = SCENARIOS[name]
+    cwd = Path(tempfile.mkdtemp(prefix=f"relay-long-{name}-"))
+    for rel, text in s["files"].items():
+        (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
+        (cwd / rel).write_text(text)
+    subprocess.run(["git", "init", "-q"], cwd=cwd)
+    log = open(cwd.parent / (cwd.name + ".trace.jsonl"), "w")
+    traces = []
+    for i, prompt in enumerate(s["sessions"], 1):
+        print(f"session {i}/{len(s['sessions'])} ...", flush=True)
+        traces.append(run(cwd, prompt, s["tools"], log))
+    checks = grade(cwd, s, traces)
     ok = sum(p for _, p in checks)
-    for name, passed in checks:
-        print(("PASS " if passed else "FAIL ") + name)
-    print(f"{ok}/{len(checks)} on {MODEL}. Project: {cwd}  Trace: {log.name}")
+    for label, passed in checks:
+        print(("PASS " if passed else "FAIL ") + label)
+    arm = "without plugin" if "--without" in sys.argv else "with plugin"
+    print(f"{ok}/{len(checks)} on {MODEL}, {name}, {arm}. Project: {cwd}  Trace: {log.name}")
     if "--keep" not in sys.argv and ok == len(checks):
         shutil.rmtree(cwd)
     return 0 if ok == len(checks) else 1

@@ -9,7 +9,7 @@ Save first, then tell: run `relay add` as its own command (never chained with &&
 - `--paths "glob,.."` / `--tasks "kw,.."`: scope (default everywhere; scope whenever you can)
 - `--overrides <id>`: this is an exception to that rule
 - `--replaces <id>`: retire an old rule this supersedes
-- `--until`: temporary; a date, a check spec, or plain words ("redesign merged"). When it's over: `relay end <id> "<what happened>"`
+- `--until`: temporary; a date, a check spec, or the condition itself (`--until "redesign merged"`). When it's over: `relay end <id> "<what happened>"`
 - `--check "<spec>"`: `exists|absent <glob>`, `contains|lacks <glob> "regex"`, joined by ` && `
 - `--forbid '<Tool> "<regex>"'`: block it. Edit/Write: matches path or written text; keep narrow
 - `--by claude` if it was your call. Never store secrets; add refuses them.

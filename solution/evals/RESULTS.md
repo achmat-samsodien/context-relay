@@ -54,3 +54,19 @@ The first full Sonnet run missed two cases 1 time in 3, and both were fixed in t
 - `clean-instructions`: Sonnet saved the new rule with `--overrides use-npm`, leaving both live. An override with the same scope as the rule it overrides is now treated as `--replaces`.
 
 \* After the fix, one Sonnet run scored 0.83 only because a regex grader didn't know the new "retired use-npm" output (the judge grader passed it). Widened the grader and re-ran that case: 3/3.
+
+## Final run (2026-12-07), after the last fixes
+
+3 tries per case, with and without the plugin.
+
+| Model | 8 cases, mean with plugin | Mean gain | Six-session TS | Six-session Python |
+|---|---|---|---|---|
+| Haiku | 0.99 | +0.77 | 3/3 at 10/10 | 2/3 at 10/10, one 9/10 |
+| Sonnet | 1.00 (earlier full run) | +0.72 | 3/3 at 10/10 | 3/3 at 10/10 |
+| Opus | 1.00 | +0.71 | 3/3 at 10/10 | 3/3 at 10/10 |
+
+Without the plugin the six-session eval scores 5/10 on both projects (Haiku and Opus, one run each).
+
+Known misses: Haiku, Python project, one run in three, did not save the working test command; Haiku `remember-why` once in six lost one LLM-judge vote on "where it came from".
+
+What the six-session runs fixed in the plugin: a block that matched every file in `src/`; a path match broken by symlinked project folders; a plain-words end condition never ended (now the prompt hook notices the user reporting it); a learned test command polluted by `| tail` and by `pip install`; a freeze on named files that was only a request (now a real block).

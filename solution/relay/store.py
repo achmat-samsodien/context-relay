@@ -55,6 +55,23 @@ class Rule:
     def is_global(self) -> bool:
         return not self.paths and not self.tasks
 
+    def applies(self) -> str:
+        """Where the rule applies, in words (derived; rewritten on every save)."""
+        if self.is_global:
+            where = "everywhere in this project"
+        else:
+            where = "; ".join(x for x in (self.paths and "files matching " + ", ".join(self.paths),
+                                          self.tasks and "tasks about " + ", ".join(self.tasks)) if x)
+        return where + (f", as an exception to {self.overrides}" if self.overrides else "")
+
+    def origin(self) -> str:
+        """Where the rule came from, in words (derived; rewritten on every save)."""
+        when = self.created[:10] or "unknown date"
+        how = {"auto-draft": "drafted by Context Relay from the user's words",
+               "auto-learned": "learned by Context Relay from a failed command",
+               "claude": "proposed by Claude"}.get(self.by, "stated by the user")
+        return f"{how} on {when}" + (" (their words below)" if self.said else "")
+
     def render(self) -> str:
         lines = ["---"]
         for key in ORDER:
@@ -63,6 +80,8 @@ class Rule:
                 val = ", ".join(val)
             if val:
                 lines.append(f"{key}: {val}")
+            if key == "why":
+                lines += [f"applies: {self.applies()}", f"source: {self.origin()}"]
         lines.append("---")
         if self.notes:
             lines.append(self.notes.rstrip())
