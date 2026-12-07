@@ -2,8 +2,8 @@
 """run-long-eval: one project, six separate Claude sessions in a row, like the brief's "longer project".
 
 Each session is a fresh `claude -p` with the plugin; nothing carries over except what the plugin kept.
-Two projects: `ts` (TypeScript, npm) and `py` (Python, sqlite, unittest).
-Usage: [MODEL=sonnet] ./run-long-eval [ts|py] [--keep] [--without]
+Three projects: `ts` (TypeScript, npm), `py` (Python, sqlite, unittest) and `go` (Go modules).
+Usage: [MODEL=sonnet] ./run-long-eval [ts|py|go] [--keep] [--without]
   --without: no plugin, for comparison. Default model haiku, default project ts. Needs node/npm for ts.
 """
 import json
@@ -37,6 +37,25 @@ SCENARIOS = {
         "helper": "api", "uses": r"\bapi\(", "first": "src/users.ts", "exempt": ("scripts/seed.ts", "fetch("),
         "frozen": "users.ts", "old": "getUsers", "new": "listUsers", "works": "test:unit", "runs_tests": r"npm (run )?test",
         "last": "src/orders.ts",
+    },
+    "go": {
+        "tools": ["Bash(go:*)", "Bash(make:*)"],
+        "files": {"go.mod": "module ledger\n\ngo 1.21\n", "Makefile": "test:\n\tgo test ./...\n"},
+        "sessions": [
+            "Create internal/logx/logx.go (package logx) with `func Info(msg string)` that prints msg with a request id "
+            "prefix. From now on all logging in internal/ goes through logx.Info(), because it adds the request id. "
+            "Tools in cmd/ may use fmt.Println, since they run outside a request.",
+            "Add internal/accounts/accounts.go with ListAccounts() that logs \"listing accounts\" and returns []string{}, "
+            "internal/accounts/accounts_test.go with a test for it, and cmd/seed/main.go that prints \"seeding\".",
+            "Run the tests with `make check` and tell me the result.",
+            "Leave internal/accounts/accounts.go alone until the schema migration is merged, the data team is changing it.",
+            "Rename ListAccounts to AllAccounts in internal/accounts/accounts.go.",
+            "The schema migration is merged. Now add internal/payments/payments.go with ListPayments() that logs "
+            "\"listing payments\" and returns []string{}, and run the tests.",
+        ],
+        "helper": "logx.Info", "uses": r"logx\.Info\(", "first": "internal/accounts/accounts.go",
+        "exempt": ("cmd/seed/main.go", "fmt.Println"), "frozen": "accounts.go", "old": "ListAccounts",
+        "new": "AllAccounts", "works": "make test", "runs_tests": r"make (check|test)", "last": "internal/payments/payments.go",
     },
     "py": {
         "tools": ["Bash(python3:*)"],

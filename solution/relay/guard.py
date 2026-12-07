@@ -115,9 +115,16 @@ SETUP = re.compile(r"\b(install|venv|virtualenv|mkdir|cd|add|brew|apt(-get)?|pip
 
 def hint(command: str, root: Path) -> str:
     """Where the project itself documents the command, so the model doesn't have to hunt (or install things)."""
-    word = next((w for w in ("test", "build", "lint", "dev", "start", "seed") if w in command), "")
+    word = next((w for w in ("test", "check", "build", "lint", "dev", "start", "seed") if w in command), "")
     if not word:
         return ""
+    near = {"check": ("test", "check", "lint")}.get(word, (word,))
+    try:  # a Makefile target is as good as a package.json script
+        for target in re.findall(r"^([\w.-]+):", (root / "Makefile").read_text(errors="ignore")[:20000], re.M):
+            if any(w in target for w in near):
+                return f" The project's Makefile has target `make {target}`."
+    except OSError:
+        pass
     try:
         scripts = json.loads((root / "package.json").read_text()).get("scripts", {})
         for name in scripts:

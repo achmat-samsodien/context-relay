@@ -269,3 +269,13 @@ class FailureHint(unittest.TestCase):
         bash("python3 -m venv /tmp/v", "ok")
         self.assertEqual(run_hook("stop", {"session_id": "s"}, p), {})  # setup is not a fix: nothing learned
         self.assertEqual(store.load(p), [])
+
+
+class MakefileHint(unittest.TestCase):
+    def test_failed_make_check_points_at_the_real_target(self):
+        import tempfile
+        from pathlib import Path
+        from relay import guard
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "Makefile").write_text("build:\n\tgo build\n\ntest:\n\tgo test ./...\n")
+            self.assertIn("make test", guard.hint("make check", Path(d)))

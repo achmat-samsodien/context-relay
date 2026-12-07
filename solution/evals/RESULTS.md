@@ -83,3 +83,10 @@ The two known Haiku misses are fixed and re-checked on Haiku only (Sonnet and Op
 - Eight cases, 3 tries each: all 1.00 with the plugin (mean gain +0.74, $2.89).
 - Six-session run: `./run-long-eval ts` 10/10, `./run-long-eval py` 10/10.
 - Opus was not re-run after these last changes.
+
+## A third project: Go (checked after tuning on TypeScript and Python)
+
+`./run-long-eval go`: Go modules, a Makefile whose test target is `make test` (the prompt asks for `make check`, which does not exist).
+- First runs scored 8/10: my scenario was wrong twice (the README gave the answer away; `make` was not in the allowed tools), then a real gap: the failure hint only read `package.json` and README, not the Makefile. The hint now also names a matching Makefile target.
+- After the fixes: Haiku 10/10 twice, Sonnet 10/10. Without the plugin: Haiku 5/10.
+- Also added: a per-project lock around hooks (60 of 60 updates kept across 6 processes; 38 without it).
