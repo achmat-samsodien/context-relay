@@ -1,11 +1,14 @@
 {
   "name": "context-relay",
-  "owner": { "name": "Achmat Samsodien" },
+  "owner": {
+    "name": "Achmat Samsodien"
+  },
   "plugins": [
     {
       "name": "context-relay",
       "source": "./solution",
-      "description": "Project memory that follows the work into every worker, keeps your exceptions, and checks itself for staleness."
+      "description": "Remembers what you agreed and why, applies it only where it belongs, ends it when it stops being true, learns from failed commands, and blocks a rule being broken again. Never keeps secrets."
     }
-  ]
+  ],
+  "description": "Context Relay: a Claude Code plugin that remembers what you agreed and why, so you never say it twice."
 }
