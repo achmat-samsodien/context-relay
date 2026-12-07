@@ -170,3 +170,39 @@ class DryRunFixes(unittest.TestCase):
         out = relay(self.p, "add", "Use pnpm, never npm", "--why", "lockfile", "--replaces", "use-pnpm")
         self.assertIn("updated use-pnpm", out.stdout)
         self.assertEqual([r.id for r in store.load(self.p)], ["use-pnpm"])
+
+
+class OverrideSameScope(unittest.TestCase):
+    def test_override_with_same_scope_replaces(self):
+        p = Path(tempfile.mkdtemp())
+        relay(p, "add", "Use npm for installs", "--id", "use-npm", "--why", "team standard")
+        out = relay(p, "add", "Use pnpm for installs", "--why", "switched", "--overrides", "use-npm")
+        self.assertIn("retired use-npm", out.stdout)
+        self.assertEqual([r.id for r in store.load(p)], ["use-pnpm-for-installs"])
+        self.assertEqual(store.load(p)[0].overrides, "")
+
+
+class LearnedAtStop(unittest.TestCase):
+    def test_stop_keeps_the_working_form(self):
+        p = Path(tempfile.mkdtemp())
+        bash = lambda cmd, out: run_hook("post_tool", {"session_id": "s", "tool_name": "Bash", "tool_input": {"command": cmd},
+                                                       "tool_response": {"stdout": out, "stderr": ""}}, p)  # noqa: E731
+        self.assertIn("failed", json.dumps(bash("npm test", 'npm error Missing script: "test"')))
+        bash("npm run test:unit", "1")
+        out = run_hook("stop", {"session_id": "s"}, p)
+        self.assertEqual(out["decision"], "block")
+        r = store.load(p)[0]
+        self.assertEqual(r.rule, "Use `npm run test:unit`, not `npm test`")
+        self.assertIn("Missing script", r.why)
+        self.assertEqual(run_hook("stop", {"session_id": "s"}, p), {})  # once
+
+    def test_no_rule_when_claude_saved_one(self):
+        p = Path(tempfile.mkdtemp())
+        run_hook("post_tool", {"session_id": "s", "tool_name": "Bash", "tool_input": {"command": "npm test"},
+                               "tool_response": {"stdout": "npm error Missing script", "stderr": ""}}, p)
+        run_hook("post_tool", {"session_id": "s", "tool_name": "Bash", "tool_input": {"command": "npm run test:unit"},
+                               "tool_response": {"stdout": "ok", "stderr": ""}}, p)
+        time.sleep(0.05)
+        relay(p, "add", "Run tests with npm run test:unit", "--why", "npm test has no script")
+        self.assertEqual(run_hook("stop", {"session_id": "s"}, p), {})
+        self.assertEqual(len(store.load(p)), 1)

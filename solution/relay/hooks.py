@@ -171,7 +171,7 @@ def post_tool_failure(data: dict) -> None:
     if data.get("tool_name") != "Bash" or data.get("is_interrupt"):
         return
     cmd = (data.get("tool_input") or {}).get("command", "")
-    msg = guard.failure_nudge(data.get("session_id", ""), cmd, _root(data)) if cmd else ""
+    msg = guard.failure_nudge(data.get("session_id", ""), cmd, _root(data), str(data.get("error", ""))) if cmd else ""
     _out("PostToolUseFailure", msg)
 
 
@@ -186,8 +186,13 @@ def post_tool(data: dict) -> None:
     resp = data.get("tool_response") or {}
     text = f"{resp.get('stdout', '')}\n{resp.get('stderr', '')}" if isinstance(resp, dict) else str(resp)
     cmd = (data.get("tool_input") or {}).get("command", "")
-    if cmd and FAILURE_MARK.search(text[-20000:]):
-        _out("PostToolUse", guard.failure_nudge(data.get("session_id", ""), cmd, _root(data)))
+    if not cmd:
+        return
+    if m := FAILURE_MARK.search(text[-20000:]):
+        line = text[-20000:][m.start():].split("\n", 1)[0]
+        _out("PostToolUse", guard.failure_nudge(data.get("session_id", ""), cmd, _root(data), line))
+    else:
+        guard.resolve(data.get("session_id", ""), cmd, _root(data))
 
 
 def _prompt_path(root: Path) -> Path:
@@ -239,6 +244,8 @@ def stop(data: dict) -> None:
     root = _root(data)
     sid = data.get("session_id", "") or "unknown"
     db = _load_prompts(root)
+    if _keep_fix(root, sid):
+        return
     entry = db.get(sid)
     if not entry or not entry.get("pending"):
         return
@@ -249,6 +256,22 @@ def stop(data: dict) -> None:
         rid = draft.save_draft(root, entry.get("text", ""))
         reason = packets.STOP_DRAFT.format(id=rid) if rid else packets.STOP_REASON
         print(json.dumps({"decision": "block", "reason": reason}))
+
+
+def _keep_fix(root: Path, sid: str) -> bool:
+    """A command failed and another form worked, but no rule was saved since: keep it, and have Claude say so."""
+    fix = guard.take_fix(sid, root)
+    if not fix or any(p.stat().st_mtime >= fix["t"] for p in store.rules_dir(root).glob("*.md")):
+        return False
+    err = fix["err"].split("\n")[0] or "it failed"
+    rule = store.Rule(id=store.slug("run " + fix["fix"])[:48], rule=f"Use `{fix['fix']}`, not `{fix['cmd']}`",
+                      why=f"`{fix['cmd']}` failed here: {err}", by="auto-learned", said=last_said(root))
+    try:
+        store.save(rule, root)
+    except (ValueError, OSError):
+        return False
+    print(json.dumps({"decision": "block", "reason": packets.STOP_LEARNED.format(id=rule.id, rule=rule.rule)}))
+    return True
 
 
 HANDLERS = {

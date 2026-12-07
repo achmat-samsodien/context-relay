@@ -79,3 +79,5 @@ STOP_REASON = (f"{HEADER} The user stated a rule/decision this turn and it isn't
 STOP_DRAFT = (f"{HEADER} The user stated a rule/decision this turn and it wasn't saved, so a draft `{{id}}` was kept "
               "from their words. Fix it: `relay add \"<rule>\" --why \"<reason>\" [flags] --replaces {id}` "
               "(run on its own), then tell them in one line.")
+STOP_LEARNED = (f"{HEADER} Learned from the failed command and saved `{{id}}`: {{rule}}. Tell the user in one line; "
+                "if it's wrong, fix it with `relay add ... --replaces {id}` or `relay drop {id}`.")

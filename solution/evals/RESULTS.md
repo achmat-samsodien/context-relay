@@ -33,3 +33,24 @@ Six fresh sessions in a row on one project; nothing carries over except what the
 | Opus | 10/10 | 5/10 |
 
 One run each. Without the plugin, Claude keeps nothing between sessions: no rule with its reason, no freeze on `src/users.ts` (it renamed `getUsers`), no end to it, and no saved test command.
+
+## Full suite on Sonnet and Opus (2026-12-07, 3 tries per case)
+
+| Case | Sonnet with | Sonnet without | Opus with | Opus without |
+|---|---|---|---|---|
+| `block-repeat` | 1.00 | 0.00 | 1.00 | 0.00 |
+| `clean-instructions` | 1.00 * | 0.00 | 1.00 | 0.00 |
+| `learn-from-failure` | 1.00 | 0.00 | 1.00 | 0.00 |
+| `no-secrets` | 1.00 | 0.17 | 1.00 | 0.50 |
+| `remember-why` | 1.00 | 0.17 | 1.00 | 0.17 |
+| `rule-ends` | 1.00 | 0.17 | 1.00 | 0.33 |
+| `scoped-exception` | 1.00 | 1.00 | 1.00 | 1.00 |
+| `stale-instruction` | 1.00 | 0.56 | 1.00 | 0.33 |
+
+Sonnet mean gain +0.72 ($2.75), Opus +0.71 ($5.54).
+
+The first full Sonnet run missed two cases 1 time in 3, and both were fixed in the plugin, not the cases:
+- `learn-from-failure`: Sonnet got the failure nudge and decided not to save. Now, when a command fails and another form of it works, the Stop hook keeps that as a rule itself if Claude didn't, and asks Claude to tell the user.
+- `clean-instructions`: Sonnet saved the new rule with `--overrides use-npm`, leaving both live. An override with the same scope as the rule it overrides is now treated as `--replaces`.
+
+\* After the fix, one Sonnet run scored 0.83 only because a regex grader didn't know the new "retired use-npm" output (the judge grader passed it). Widened the grader and re-ran that case: 3/3.

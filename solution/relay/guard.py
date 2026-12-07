@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 from . import match, store
@@ -85,15 +86,37 @@ NUDGE = ("[context-relay] That command failed. Find the form that works (package
          "Tell the user in one line.")
 
 
-def failure_nudge(sid: str, command: str, root: Path) -> str:
+def failure_nudge(sid: str, command: str, root: Path, error: str = "") -> str:
     cmd = redact(command)[:200]
     path = store.relay_dir(root) / "failures.json"
     data = _read(path)
+    data.setdefault("open", {})[sid] = {"cmd": cmd, "err": redact(error.strip())[:160], "t": time.time()}
     seen = data.get(sid, [])
     if cmd in seen:
         return ""
     data[sid] = (seen + [cmd])[-MAX_FAILURES:]
-    for old in list(data)[:-MAX_FAILURES]:  # newest sessions only, keeps the file small
+    for old in [k for k in data if k != "open"][:-MAX_FAILURES]:  # newest sessions only, keeps the file small
         del data[old]
     _write(path, data)
     return NUDGE
+
+
+def resolve(sid: str, command: str, root: Path) -> None:
+    """A command succeeded: if it is another form of the one that just failed (same program), remember it as the fix."""
+    path = store.relay_dir(root) / "failures.json"
+    data = _read(path)
+    last = data.get("open", {}).get(sid)
+    if not last or "fix" in last or not command.split() or command.split()[0] != last["cmd"].split()[0]:
+        return
+    last["fix"] = redact(command)[:200]
+    _write(path, data)
+
+
+def take_fix(sid: str, root: Path) -> dict | None:
+    """The failed command and the form that worked, once, for the Stop hook to keep if Claude didn't."""
+    path = store.relay_dir(root) / "failures.json"
+    data = _read(path)
+    last = data.get("open", {}).pop(sid, None)
+    if last:
+        _write(path, data)
+    return last if last and "fix" in last else None

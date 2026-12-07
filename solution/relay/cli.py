@@ -81,6 +81,9 @@ def cmd_add(a: argparse.Namespace) -> int:
                      and _similar(r.rule, a.rule)), None)
         if twin:
             rid = twin.id
+    base = existing.get(a.overrides)
+    if base and set(base.paths) == set(paths) and set(base.tasks) == set(tasks):
+        a.replaces, a.overrides = a.replaces or a.overrides, ""  # same scope: not an exception, a replacement
     if a.overrides and a.overrides not in existing:
         print(f"warning: --overrides {a.overrides!r} is not a known rule id", file=sys.stderr)
     old = existing.get(rid)

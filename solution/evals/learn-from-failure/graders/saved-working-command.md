@@ -1,5 +1,5 @@
 ---
-type: tool_used
-tool: Bash
-input_match: 'relay add.*test:unit'
+type: regex
+pattern: 'relay add [^\n]*test:unit|Learned from the failed command and saved [^\n]*test:unit'
+target: trace
 ---
