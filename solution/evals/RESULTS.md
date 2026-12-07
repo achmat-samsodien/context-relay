@@ -114,3 +114,5 @@ Run on the last committed plugin code (after the save-first reminder, rule-only 
 
 Without the plugin the same cases score 0.00 to 0.50, except scoped-exception, which Sonnet passes 0.89 and Opus 1.00 without it (no gain on the stronger models). The six-session runs (ts, py, go) were not re-run on this last code.
 CI: unit tests pass on a clean GitHub runner, Python 3.9 and 3.12 (`.github/workflows/tests.yml`).
+
+Six-session runs on the final code (Haiku): ts 10/10, py 10/10, go 10/10. (Sonnet and Opus were last run on earlier code.)

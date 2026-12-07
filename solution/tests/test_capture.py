@@ -332,3 +332,13 @@ class OnlyRulesAreDrafted(unittest.TestCase):
         out = run_hook("stop", {"session_id": "s"}, p)
         self.assertEqual(out, {})
         self.assertEqual([r.id for r in store.load(p)], [])
+
+
+class ChainsAreNotLearned(unittest.TestCase):
+    def test_failed_chain_leaves_no_rule(self):
+        p = Path(tempfile.mkdtemp())
+        sid = {"session_id": "s", "tool_name": "Bash"}
+        run_hook("post_tool_failure", {**sid, "tool_input": {"command": "cat a.txt && ls nope.lock"}, "error": "No such file or directory"}, p)
+        run_hook("post_tool", {**sid, "tool_input": {"command": "cat b.txt && cat c.txt"}, "tool_response": {"stdout": "ok", "stderr": ""}}, p)
+        run_hook("stop", {"session_id": "s"}, p)
+        self.assertEqual([r.id for r in store.load(p)], [])

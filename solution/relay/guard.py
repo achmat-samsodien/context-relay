@@ -173,8 +173,13 @@ def hint(command: str, root: Path) -> str:
     return ""
 
 
+CHAIN = re.compile(r"&&|\|\||;|\n")
+
+
 def failure_nudge(sid: str, command: str, root: Path, error: str = "") -> str:
     cmd = redact(command)[:200]
+    if CHAIN.search(command):  # a chain fails for many reasons; only a single command is worth learning from
+        return NUDGE + hint(command, root)
     path = store.relay_dir(root) / "failures.json"
     data = _read(path)
     data.setdefault("open", {})[sid] = {"cmd": cmd, "err": redact(error.strip())[:160], "t": time.time()}
@@ -193,7 +198,7 @@ def resolve(sid: str, command: str, root: Path) -> None:
     path = store.relay_dir(root) / "failures.json"
     data = _read(path)
     last = data.get("open", {}).get(sid)
-    if not last or not command.split() or command.split()[0] != last["cmd"].split()[0] or SETUP.search(command):
+    if not last or not command.split() or command.split()[0] != last["cmd"].split()[0] or SETUP.search(command) or CHAIN.search(command):
         return  # the last related success wins; installing a tool is not another form of the command
     last["fix"] = redact(command)[:200]
     _write(path, data)
