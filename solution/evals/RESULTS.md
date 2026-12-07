@@ -96,3 +96,21 @@ The two known Haiku misses are fixed and re-checked on Haiku only (Sonnet and Op
 - Eight cases, 3 tries each, all 1.00 with the plugin. The first pass stopped at its $3 cost cap after five cases (`remember-why` scored 0.89 on the four runs it finished), so the last four cases were re-run one at a time: `remember-why` 1.00, `rule-ends` 1.00, `scoped-exception` 1.00, `stale-instruction` 1.00. The first four (`block-repeat`, `clean-instructions`, `learn-from-failure`, `no-secrets`) were 1.00 in the first pass.
 - Six-session runs: TypeScript 10/10, Python 10/10, Go 10/10 on the second try. The first Go run scored 8/10: Opus ran `make check 2>&1 | tail -50`, a failure hidden by the pipe, so nothing was learned. Failed make, Go and cargo output is now recognised behind a pipe (test added).
 - Sample sizes are small: one six-session run per project, three tries per case.
+
+## Final code, all three models (2 to 3 tries per case)
+
+Run on the last committed plugin code (after the save-first reminder, rule-only drafts and bare-path stale check).
+
+| Case | Haiku | Sonnet | Opus |
+|---|---|---|---|
+| block-repeat | 1.00 | 1.00 | 1.00 |
+| clean-instructions | 1.00 (10-try re-run; one 3-try run gave 0.67) | 1.00 | 1.00 |
+| learn-from-failure | 1.00 | 1.00 | 1.00 |
+| no-secrets | 1.00 | 1.00 | 1.00 |
+| remember-why | 1.00 | 1.00 | 1.00 |
+| rule-ends | 1.00 | 1.00 | 1.00 |
+| scoped-exception | 1.00 | 1.00 | 1.00 |
+| stale-instruction | 1.00 | 1.00 | 1.00 |
+
+Without the plugin the same cases score 0.00 to 0.50, except scoped-exception, which Sonnet passes 0.89 and Opus 1.00 without it (no gain on the stronger models). The six-session runs (ts, py, go) were not re-run on this last code.
+CI: unit tests pass on a clean GitHub runner, Python 3.9 and 3.12 (`.github/workflows/tests.yml`).
