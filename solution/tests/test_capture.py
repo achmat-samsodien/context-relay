@@ -77,7 +77,7 @@ class Capture(unittest.TestCase):
         self.assertEqual(self.stop(), {})  # once only
         r = store.load(self.p)[0]  # the draft keeps their words even if Claude never saves
         self.assertTrue(r.id.startswith("draft-"))
-        self.assertEqual((r.rule, r.why, r.by), ("from now on use pnpm", "the lockfile is pnpm", "auto-draft"))
+        self.assertEqual((r.rule, r.why, r.by), ("use pnpm", "the lockfile is pnpm", "auto-draft"))
 
     def test_draft_parse(self):
         from relay import draft
@@ -279,3 +279,23 @@ class MakefileHint(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "Makefile").write_text("build:\n\tgo build\n\ntest:\n\tgo test ./...\n")
             self.assertIn("make test", guard.hint("make check", Path(d)))
+
+
+class DraftQuality(unittest.TestCase):
+    def setUp(self):
+        from relay import draft
+        self.draft = draft
+
+    def test_two_rules_directory_scope_and_no_leading_filler(self):
+        said = ("From now on every HTTP call in src/ goes through api(), because it adds the auth headers. "
+                "Scripts in scripts/ may use raw fetch, since they run without a login.")
+        picks = [self.draft._parse_one(s) for s in self.draft._picks(said)]
+        self.assertEqual([p["paths"] for p in picks], [["src/**"], ["scripts/**"]])
+        self.assertEqual(picks[0]["why"], "it adds the auth headers")
+        self.assertEqual(self.draft.parse("ok but please stop adding comments everywhere")["rule"],
+                         "stop adding comments everywhere")
+
+    def test_semicolon_keeps_the_whole_rule(self):
+        p = self.draft.parse("Never commit directly to main; open a PR instead because main is protected")
+        self.assertTrue(p["rule"].startswith("Never commit directly to main"))
+        self.assertEqual(p["why"], "main is protected")

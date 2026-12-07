@@ -270,8 +270,10 @@ def stop(data: dict) -> None:
     store.atomic_write(_prompt_path(root), json.dumps(db))
     saved = any(p.stat().st_mtime >= entry.get("t", 0) for p in store.rules_dir(root).glob("*.md"))
     if not saved and not draft.covered(root, entry.get("text", "")):
-        kept = draft.save_draft(root, entry.get("text", ""))
-        reason = packets.STOP_DRAFT.format(id=kept.id, summary=draft.summary(kept)) if kept else packets.STOP_REASON
+        kept = draft.save_drafts(root, entry.get("text", ""))
+        reason = (packets.STOP_DRAFT.format(id=" and ".join(k.id for k in kept),
+                                            summary=" | ".join(draft.summary(k) for k in kept))
+                  if kept else packets.STOP_REASON)
         print(json.dumps({"decision": "block", "reason": reason}))
 
 

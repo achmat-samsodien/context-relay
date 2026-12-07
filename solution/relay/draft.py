@@ -10,22 +10,31 @@ from pathlib import Path
 
 from . import stats, store
 
-SENTENCE = re.compile(r"(?<=[.!?;])\s+|\s+(?:oh,? )?and also\s+|\n+", re.I)
+SENTENCE = re.compile(r"(?<=[.!?])\s+|\s+(?:oh,? )?and also\s+|\n+", re.I)
 REASON = re.compile(r"(?:,\s*|\s+)(?:because|since|as|so that|—|-)\s+(.+)$|,\s+((?:the|it|they|we)\b.+)$", re.I)
 UNTIL = re.compile(r"\s+until\s+(.{4,120})$", re.I)
 PATH = re.compile(r"(?<![\w/])((?:[\w.-]+/)+[\w.-]+\.\w+|[\w-]+\.(?:tsx?|jsx?|py|go|rs|md|json|ya?ml|toml))\b")
+DIR = re.compile(r"(?<![\w/.])([\w-]+(?:/[\w-]+)*)/(?=[\s,.;:)]|$)")
+EXCEPTION = re.compile(r"\b(may|can|are allowed to|is allowed to|exempt|except)\b", re.I)
+LEAD = re.compile(r"^(oh,?\s*)?((and|also|ok(ay)?|so|no|nope|but|well|please|from now on)[,\s]+)+", re.I)
 
 
-def _pick(text: str) -> str:
-    """The sentence that carries the rule; the whole text if none stands out."""
+def _picks(text: str) -> list:
+    """Every sentence that carries a rule (so a second rule in the same message is not lost); the whole text if none stands out."""
     parts = [p.strip(" ,") for p in SENTENCE.split(text) if p and p.strip()]
     hits = [p for p in parts if stats.DECISION.search(p) or stats.CORRECTION.search(p)]
-    return (hits[0] if hits else text).strip()
+    if hits:  # an exception to the rule ("scripts/ may use raw fetch") is part of the same agreement
+        hits += [p for p in parts if p not in hits and EXCEPTION.search(p)]
+    return [h.strip() for h in hits] or [text.strip()]
 
 
 def parse(text: str) -> dict:
     """Split the user's words into rule, why, until and paths. Pure, so it is easy to test."""
-    rule = re.sub(r"^(oh,?\s*)?(and|also|ok(ay)?|so|no|nope)[,\s]+", "", _pick(text), flags=re.I).rstrip(" .")
+    return _parse_one(_picks(text)[0])
+
+
+def _parse_one(sentence: str) -> dict:
+    rule = LEAD.sub("", sentence).rstrip(" .")
     why = ""
     if m := REASON.search(rule):
         why = (m.group(1) or m.group(2)).rstrip(" .")
@@ -34,7 +43,9 @@ def parse(text: str) -> dict:
     if m := UNTIL.search(rule):
         until = m.group(1).rstrip(" .")
         rule = rule[: m.start()].rstrip(" ,")
-    paths = sorted({p for p in PATH.findall(rule) if "." in p})
+    files = {p for p in PATH.findall(rule) if "." in p}
+    dirs = {d + "/**" for d in DIR.findall(rule) if not any(f.startswith(d + "/") for f in files)}
+    paths = sorted(files | dirs)
     return {"rule": rule, "why": why, "until": until, "paths": paths}
 
 
@@ -53,17 +64,26 @@ def summary(r: store.Rule) -> str:
 
 
 def save_draft(root: Path, said: str) -> store.Rule | None:
-    """Save a draft rule from `said`; return it, or None when there is nothing safe to keep."""
+    """The first draft kept from `said` (see save_drafts), or None."""
+    kept = save_drafts(root, said)
+    return kept[0] if kept else None
+
+
+def save_drafts(root: Path, said: str) -> list:
+    """Save a draft rule for each rule in `said` (at most 3); return what was kept, [] when nothing is safe to keep."""
     if not said or len(said) < 12:
-        return None
-    p = parse(said)
-    if len(p["rule"]) < 8:
-        return None
-    rid = "draft-" + store.slug(p["rule"])[:40]
-    rule = store.Rule(id=rid, rule=p["rule"], why=p["why"] or "(not given; refine with relay add --replaces)",
-                      paths=p["paths"], until=p["until"], by="auto-draft", said=said)
-    try:
-        store.save(rule, root)
-    except (ValueError, OSError):
-        return None
-    return rule
+        return []
+    kept = []
+    for sentence in _picks(said)[:3]:
+        p = _parse_one(sentence)
+        if len(p["rule"]) < 8 or covered(root, p["rule"]):
+            continue
+        rule = store.Rule(id="draft-" + store.slug(p["rule"])[:40], rule=p["rule"],
+                          why=p["why"] or "(not given; refine with relay add --replaces)",
+                          paths=p["paths"], until=p["until"], by="auto-draft", said=said)
+        try:
+            store.save(rule, root)
+        except (ValueError, OSError):
+            continue
+        kept.append(rule)
+    return kept
