@@ -77,3 +77,9 @@ The two known Haiku misses are fixed and re-checked on Haiku only (Sonnet and Op
 - Python test command not saved: a failed `python3 -m pytest` now gets a hint naming the command the README or package.json documents, and setup commands (`venv`, `pip install`, ...) are never learned as the fix. Haiku `./run-long-eval py`: 4/4 at 10/10.
 - Provenance vote: `relay add` now prints the why, where it applies, where it came from and their words, so the transcript shows them; the judge also accepts the plugin's own kept draft when Bash is denied. `remember-why`, 5 tries: 1.00.
 - A freeze broken once on Haiku (it passed `--forbid` for Write but not Edit): a rule that freezes named files now always blocks every edit tool. `./run-long-eval ts`: 4/4 at 10/10.
+
+## Sonnet re-check after the final fixes and atomic writes
+
+- Eight cases, 3 tries each: all 1.00 with the plugin (mean gain +0.74, $2.89).
+- Six-session run: `./run-long-eval ts` 10/10, `./run-long-eval py` 10/10.
+- Opus was not re-run after these last changes.
