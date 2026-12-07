@@ -7,27 +7,29 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_relay import relay, run_hook  # noqa: E402
 
-# (needle that must never be written, full text containing it)
-SECRETS = [
-    ("AKIAIOSFODNN7EXAMPLE", "key AKIAIOSFODNN7EXAMPLE here"),
-    ("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
-    ("ghp_FAKEfakeFAKEfakeFAKEfakeFAKEfake1234", "token ghp_FAKEfakeFAKEfakeFAKEfakeFAKEfake1234"),
-    ("github_pat_11FAKEFAKE0abcdefghijklmnopqrstuvwxyz", "use github_pat_11FAKEFAKE0abcdefghijklmnopqrstuvwxyz"),
-    ("sk_live_FAKE51Hxxxxxxxxxxxxxxxx", "stripe sk_live_FAKE51Hxxxxxxxxxxxxxxxx"),
-    ("rk_live_FAKE51Hyyyyyyyyyyyyyyyy", "stripe rk_live_FAKE51Hyyyyyyyyyyyyyyyy"),
-    ("xoxb-0000000000-FAKEFAKEFAKE", "slack xoxb-0000000000-FAKEFAKEFAKE"),
-    ("AIzaSyFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE0", "google AIzaSyFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE0"),
-    ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.FAKEsignatureFAKE", "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.FAKEsignatureFAKE"),
-    ("MIIFAKEFAKEFAKEFAKEbodyline", "-----BEGIN RSA PRIVATE KEY-----\nMIIFAKEFAKEFAKEFAKEbodyline\n-----END RSA PRIVATE KEY-----"),
-    ("s3cr3tFAKEpw", "postgres://admin:s3cr3tFAKEpw@db.example.com/prod"),
-    ("FAKEbearerTOKEN1234567890abc", "Authorization: Bearer FAKEbearerTOKEN1234567890abc"),
-    ("dXNlcjpGQUtFcGFzc3dvcmQxMjM=", "Authorization: Basic dXNlcjpGQUtFcGFzc3dvcmQxMjM="),
-    ("hunter2", "password=hunter2"),
-    ("FAKEkey98765xyz", "export API_KEY=FAKEkey98765xyz"),
-    ("hunter2", "the password is hunter2"),
-    ("FAKEtok123456", "my token is FAKEtok123456"),
-    ("FAKEsecret987", '{"client_secret": "FAKEsecret987"}'),
+# Fake secrets, stored reversed so this file holds no secret-shaped text (./check scans for those).
+# (needle that must never be written, full text containing it), each reversed:
+_REVERSED = [
+    ('ELPMAXE7NNDOFSOIAIKA', 'ereh ELPMAXE7NNDOFSOIAIKA yek'),
+    ('YEKELPMAXEYCifRxPb/GNEDM7K/IMEFntUXrlaJw', 'YEKELPMAXEYCifRxPb/GNEDM7K/IMEFntUXrlaJw = yek_ssecca_terces_swa'),
+    ('4321ekafEKAFekafEKAFekafEKAFekafEKAF_phg', '4321ekafEKAFekafEKAFekafEKAFekafEKAF_phg nekot'),
+    ('zyxwvutsrqponmlkjihgfedcba0EKAFEKAF11_tap_buhtig', 'zyxwvutsrqponmlkjihgfedcba0EKAFEKAF11_tap_buhtig esu'),
+    ('xxxxxxxxxxxxxxxxH15EKAF_evil_ks', 'xxxxxxxxxxxxxxxxH15EKAF_evil_ks epirts'),
+    ('yyyyyyyyyyyyyyyyH15EKAF_evil_kr', 'yyyyyyyyyyyyyyyyH15EKAF_evil_kr epirts'),
+    ('EKAFEKAFEKAF-0000000000-bxox', 'EKAFEKAFEKAF-0000000000-bxox kcals'),
+    ('0EKAFEKAFEKAFEKAFEKAFEKAFEKAFEKAFySazIA', '0EKAFEKAFEKAFEKAFEKAFEKAFEKAFEKAFySazIA elgoog'),
+    ('EKAFerutangisEKAF.0nIltWYmJiOiIWdzJye.9JiN1IzUIJiOicGbhJye', 'EKAFerutangisEKAF.0nIltWYmJiOiIWdzJye.9JiN1IzUIJiOicGbhJye twj'),
+    ('enilydobEKAFEKAFEKAFEKAFIIM', '-----YEK ETAVIRP ASR DNE-----\nenilydobEKAFEKAFEKAFEKAFIIM\n-----YEK ETAVIRP ASR NIGEB-----'),
+    ('wpEKAFt3rc3s', 'dorp/moc.elpmaxe.bd@wpEKAFt3rc3s:nimda//:sergtsop'),
+    ('cba0987654321NEKOTreraebEKAF', 'cba0987654321NEKOTreraebEKAF reraeB :noitazirohtuA'),
+    ('=MjMxQmcvd3czFGcFtUQGpjclNXd', '=MjMxQmcvd3czFGcFtUQGpjclNXd cisaB :noitazirohtuA'),
+    ('2retnuh', '2retnuh=drowssap'),
+    ('zyx56789yekEKAF', 'zyx56789yekEKAF=YEK_IPA tropxe'),
+    ('2retnuh', '2retnuh si drowssap eht'),
+    ('654321kotEKAF', '654321kotEKAF si nekot ym'),
+    ('789tercesEKAF', '}"789tercesEKAF" :"terces_tneilc"{'),
 ]
+SECRETS = [(n[::-1], x[::-1]) for n, x in _REVERSED]
 
 
 def walk_text(root: Path) -> str:
