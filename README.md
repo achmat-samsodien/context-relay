@@ -86,7 +86,7 @@ relay list | check | end <id> "<what happened>" | drop <id> | stats | packet "<t
 
 ## Evidence
 
-- **Unit tests:** `python3 -m unittest discover -s solution/tests` (67 tests).
+- **Unit tests:** `python3 -m unittest discover -s solution/tests` (70 tests).
 - **One job per case:** `./run-evals` runs 8 `claude plugin eval` cases with and without the plugin, 3 tries each. Haiku: 1.00 with the plugin against 0.24 without. See [solution/evals/RESULTS.md](solution/evals/RESULTS.md) for Sonnet and Opus.
 - **A longer project:** `./run-long-eval` runs six fresh sessions in a row on one project (a rule and its exception, a failing test command, a freeze with an end condition, an attempt to break it, the freeze ending) and checks what was kept and done. 10/10 with the plugin on Haiku, Sonnet and Opus; 5/10 without.
 

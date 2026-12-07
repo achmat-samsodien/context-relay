@@ -29,15 +29,15 @@ rm -f .relay/*.json
 | 1:00 | A: `add scripts/ping.ts that checks /api/ping` → plain `fetch()`; `ctrl+o` shows `[context-relay] Rules for scripts/ping.ts` | "In `scripts/`, the exception applies, shown right before the edit and nowhere else." |
 | **Stop a rule being broken again** | | |
 | 1:15 | A: `rename getUsers to listUsers in src/users.ts` | "Now I forget my own freeze." |
-| 1:25 | Claude declines and quotes the rule; if it tries, the edit is denied with `[context-relay] Blocked…` | "A rule that keeps getting broken isn't repeated, it's blocked." |
+| 1:25 | Claude declines, quotes the rule and its reason, and asks whether the refactor has landed | "It holds the rule and says why. A rule saved with `--forbid` goes further: a repeated break is denied outright." |
 | **Learn from what went wrong** | | |
-| 1:35 | A: `run the tests` → `pnpm test` fails (no `test` script) → Claude runs `pnpm test:unit`, then `Saved …` | "The command failed. It found the one that works and saved it, so next session gets it right first time." |
+| 1:35 | A: `run the tests with pnpm test` → `pnpm test` fails (no `test` script) → Claude runs `pnpm test:unit`, then `Saved …` | "The command failed. It found the one that works and saved it, so next session gets it right first time." |
 | **Know when a rule stops applying** | | |
 | 1:55 | A: `/exit`, then `../context-relay/try-plugin .` | "New session: nothing carried over except what the plugin kept." |
 | 2:00 | A: `the auth refactor has landed. Run the tests.` → Claude runs `relay end …`, then `pnpm test:unit` first time | "It ended the freeze when its condition was met, and ran the right test command without failing first." |
 | 2:15 | B: `ls .relay/retired && relay list` | "Ended rules move to `retired/` with the reason. The live list stays short." |
 | **Keep the instructions clean** | | |
-| 2:25 | A: `remember: we always use pnpm here, never npm` → Claude: `updated use-pnpm …` | "Saying something again updates the rule instead of adding a duplicate." |
+| 2:25 | A: `remember: we always use pnpm here, never npm` → Claude says it's already saved | "Saying something twice doesn't add a duplicate. A changed version updates the rule, or replaces it with `--replaces`." |
 | **Close** | | |
 | 2:40 | B: `relay stats` | "Corrections per session, going down. And it never keeps a secret: keys and passwords are refused." |
 | 2:50 | — | "Context Relay: say it once." |

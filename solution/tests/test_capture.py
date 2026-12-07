@@ -86,6 +86,13 @@ class Capture(unittest.TestCase):
         self.assertEqual(p, {"rule": "leave src/pages/checkout.tsx alone", "why": "the design team is rewriting it",
                              "until": "the redesign is merged", "paths": ["src/pages/checkout.tsx"]})
 
+    def test_no_draft_when_already_a_rule(self):
+        relay(self.p, "add", "Use pnpm, not npm", "--id", "use-pnpm", "--why", "lockfile")
+        time.sleep(0.05)
+        self.prompt("remember: we always use pnpm here, never npm")
+        self.assertEqual(self.stop(), {})
+        self.assertEqual([r.id for r in store.load(self.p)], ["use-pnpm"])
+
     def test_no_draft_from_secret(self):
         self.prompt("from now on use password=Qx7LmP2vR9tK4wZ8nB3c for the db")
         out = self.stop()
@@ -145,3 +152,21 @@ class FailureAndUntilTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         rule = store.load(self.p)[0]
         self.assertEqual((rule.rule, rule.until), ("Do not modify src/pages/checkout.tsx", "the redesign is merged"))
+
+
+class DryRunFixes(unittest.TestCase):
+    """Bugs found by dry-running DEMO.md."""
+
+    def setUp(self):
+        self.p = Path(tempfile.mkdtemp())
+
+    def test_forbid_needs_a_real_tool(self):
+        bad = relay(self.p, "add", "Run tests with test:unit", "--why", "x", "--forbid", "pnpm test")
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("Bash", bad.stderr)
+
+    def test_replaces_same_rule_keeps_it(self):
+        relay(self.p, "add", "Use pnpm, not npm", "--id", "use-pnpm", "--why", "lockfile")
+        out = relay(self.p, "add", "Use pnpm, never npm", "--why", "lockfile", "--replaces", "use-pnpm")
+        self.assertIn("updated use-pnpm", out.stdout)
+        self.assertEqual([r.id for r in store.load(self.p)], ["use-pnpm"])

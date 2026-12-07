@@ -39,11 +39,15 @@ def _bad_until(v: str) -> str:
     return "--until: keep it under 120 characters" if len(v) > 120 else ""
 
 
+FORBID_TOOLS = {"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent", "Task"}  # the tools pre_tool sees
+
+
 def _bad_forbid(v: str) -> str:
     try:
         parts = shlex.split(v)
-        if len(parts) != 2:
-            return "--forbid must be '<Tool> \"<regex>\"'"
+        if len(parts) != 2 or parts[0] not in FORBID_TOOLS:
+            return ("--forbid must be '<Tool> \"<regex>\"' with Tool one of " + ", ".join(sorted(FORBID_TOOLS))
+                    + ", e.g. --forbid 'Bash \"^npm test\\b\"'")
         re.compile(parts[1])
     except (ValueError, re.error) as e:
         return f"--forbid invalid: {e}"
@@ -99,7 +103,7 @@ def cmd_add(a: argparse.Namespace) -> int:
         return 1
     print((f"updated {rid} (was: {was})" if old else f"saved {rid} -> {path.relative_to(root)}")
           + (f" [until: {r.until}]" if r.until else ""))
-    if a.replaces:
+    if a.replaces and a.replaces != rid:  # same id: the update already replaced it
         done = store.retire(a.replaces, f"replaced by {rid}", root)
         print(f"retired {a.replaces}" if done else f"warning: --replaces {a.replaces!r} not found", file=None if done else sys.stderr)
     return 0

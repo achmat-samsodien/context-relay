@@ -245,7 +245,7 @@ def stop(data: dict) -> None:
     entry["pending"] = False  # at most once per flagged prompt
     _prompt_path(root).write_text(json.dumps(db))
     saved = any(p.stat().st_mtime >= entry.get("t", 0) for p in store.rules_dir(root).glob("*.md"))
-    if not saved:
+    if not saved and not draft.covered(root, entry.get("text", "")):
         rid = draft.save_draft(root, entry.get("text", ""))
         reason = packets.STOP_DRAFT.format(id=rid) if rid else packets.STOP_REASON
         print(json.dumps({"decision": "block", "reason": reason}))

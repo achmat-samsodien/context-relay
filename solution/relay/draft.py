@@ -38,6 +38,14 @@ def parse(text: str) -> dict:
     return {"rule": rule, "why": why, "until": until, "paths": paths}
 
 
+def covered(root: Path, said: str) -> bool:
+    """True when a live rule already says this (all its key words are in their sentence): no draft, no nag."""
+    from .cli import _similar, _tokens  # lazy: cli imports hooks, which imports this module
+    rule = parse(said)["rule"]
+    words = _tokens(rule)
+    return any((t := _tokens(r.rule)) and t <= words or _similar(r.rule, rule) for r in store.load(root))
+
+
 def save_draft(root: Path, said: str) -> str:
     """Save a draft rule from `said`; return its id, or "" when there is nothing safe to keep."""
     if not said or len(said) < 12:
