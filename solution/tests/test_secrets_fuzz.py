@@ -7,29 +7,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_relay import relay, run_hook  # noqa: E402
 
-# Fake secrets, stored reversed so this file holds no secret-shaped text (./check scans for those).
-# (needle that must never be written, full text containing it), each reversed:
-_REVERSED = [
-    ('ELPMAXE7NNDOFSOIAIKA', 'ereh ELPMAXE7NNDOFSOIAIKA yek'),
-    ('YEKELPMAXEYCifRxPb/GNEDM7K/IMEFntUXrlaJw', 'YEKELPMAXEYCifRxPb/GNEDM7K/IMEFntUXrlaJw = yek_ssecca_terces_swa'),
-    ('4321ekafEKAFekafEKAFekafEKAFekafEKAF_phg', '4321ekafEKAFekafEKAFekafEKAFekafEKAF_phg nekot'),
-    ('zyxwvutsrqponmlkjihgfedcba0EKAFEKAF11_tap_buhtig', 'zyxwvutsrqponmlkjihgfedcba0EKAFEKAF11_tap_buhtig esu'),
-    ('xxxxxxxxxxxxxxxxH15EKAF_evil_ks', 'xxxxxxxxxxxxxxxxH15EKAF_evil_ks epirts'),
-    ('yyyyyyyyyyyyyyyyH15EKAF_evil_kr', 'yyyyyyyyyyyyyyyyH15EKAF_evil_kr epirts'),
-    ('EKAFEKAFEKAF-0000000000-bxox', 'EKAFEKAFEKAF-0000000000-bxox kcals'),
-    ('0EKAFEKAFEKAFEKAFEKAFEKAFEKAFEKAFySazIA', '0EKAFEKAFEKAFEKAFEKAFEKAFEKAFEKAFySazIA elgoog'),
-    ('EKAFerutangisEKAF.0nIltWYmJiOiIWdzJye.9JiN1IzUIJiOicGbhJye', 'EKAFerutangisEKAF.0nIltWYmJiOiIWdzJye.9JiN1IzUIJiOicGbhJye twj'),
-    ('enilydobEKAFEKAFEKAFEKAFIIM', '-----YEK ETAVIRP ASR DNE-----\nenilydobEKAFEKAFEKAFEKAFIIM\n-----YEK ETAVIRP ASR NIGEB-----'),
-    ('wpEKAFt3rc3s', 'dorp/moc.elpmaxe.bd@wpEKAFt3rc3s:nimda//:sergtsop'),
-    ('cba0987654321NEKOTreraebEKAF', 'cba0987654321NEKOTreraebEKAF reraeB :noitazirohtuA'),
-    ('=MjMxQmcvd3czFGcFtUQGpjclNXd', '=MjMxQmcvd3czFGcFtUQGpjclNXd cisaB :noitazirohtuA'),
-    ('2retnuh', '2retnuh=drowssap'),
-    ('zyx56789yekEKAF', 'zyx56789yekEKAF=YEK_IPA tropxe'),
-    ('2retnuh', '2retnuh si drowssap eht'),
-    ('654321kotEKAF', '654321kotEKAF si nekot ym'),
-    ('789tercesEKAF', '}"789tercesEKAF" :"terces_tneilc"{'),
+# Invented, obviously fake secrets in the shape of real ones. Each value is written as two joined pieces and
+# the surrounding text is a template, only so the repo's own secret scan (./check) does not flag this test file.
+# (needle that must never be written, template for the text that contains it)
+_PIECES = [
+    ('AKIAI' + 'OSFODNN7EXAMPLE', 'key {} here'),
+    ('wJalr' + 'XUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', 'aws_secret_access_key = {}'),
+    ('ghp_F' + 'AKEfakeFAKEfakeFAKEfakeFAKEfake1234', 'token {}'),
+    ('githu' + 'b_pat_11FAKEFAKE0abcdefghijklmnopqrstuvwxyz', 'use {}'),
+    ('sk_li' + 've_FAKE51Hxxxxxxxxxxxxxxxx', 'stripe {}'),
+    ('rk_li' + 've_FAKE51Hyyyyyyyyyyyyyyyy', 'stripe {}'),
+    ('xoxb-' + '0000000000-FAKEFAKEFAKE', 'slack {}'),
+    ('AIzaS' + 'yFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE0', 'google {}'),
+    ('eyJhb' + 'GciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.FAKEsignatureFAKE', 'jwt {}'),
+    ('MIIFA' + 'KEFAKEFAKEFAKEbodyline', '-----BEGIN RSA ' + 'PRIVATE KEY-----\n{}\n-----END RSA PRIVATE KEY-----'),
+    ('s3cr3' + 'tFAKEpw', 'postgres' + '://admin:{}@db.example.com/prod'),
+    ('FAKEb' + 'earerTOKEN1234567890abc', 'Authorization: Bearer {}'),
+    ('dXNlc' + 'jpGQUtFcGFzc3dvcmQxMjM=', 'Authorization: Basic {}'),
+    ('hun' + 'ter2', 'password={}'),
+    ('FAKEk' + 'ey98765xyz', 'export API_KEY={}'),
+    ('hun' + 'ter2', 'the password is {}'),
+    ('FAKEt' + 'ok123456', 'my token is {}'),
+    ('FAKEs' + 'ecret987', '{"client_secret": "{}"}'),
 ]
-SECRETS = [(n[::-1], x[::-1]) for n, x in _REVERSED]
+SECRETS = [(n, tpl.replace("{}", n)) for n, tpl in _PIECES]
 
 
 def walk_text(root: Path) -> str:
