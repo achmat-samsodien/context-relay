@@ -110,6 +110,31 @@ NUDGE = ("[context-relay] That command failed. Find the form that works (package
          "Tell the user in one line.")
 
 
+SETUP = re.compile(r"\b(install|venv|virtualenv|mkdir|cd|add|brew|apt(-get)?|pip3?|uv|conda|chmod|export)\b")
+
+
+def hint(command: str, root: Path) -> str:
+    """Where the project itself documents the command, so the model doesn't have to hunt (or install things)."""
+    word = next((w for w in ("test", "build", "lint", "dev", "start", "seed") if w in command), "")
+    if not word:
+        return ""
+    try:
+        scripts = json.loads((root / "package.json").read_text()).get("scripts", {})
+        for name in scripts:
+            if word in name:
+                return f" The project's package.json has script `{name}`."
+    except (OSError, ValueError, AttributeError):
+        pass
+    for doc in sorted(root.glob("README*"))[:2]:
+        try:
+            for m in re.finditer(r"`([^`\n]{6,100})`", doc.read_text(errors="ignore")[:20000]):
+                if word in m.group(1) and not SETUP.search(m.group(1)):
+                    return f" {doc.name} documents `{m.group(1)}`."
+        except OSError:
+            pass
+    return ""
+
+
 def failure_nudge(sid: str, command: str, root: Path, error: str = "") -> str:
     cmd = redact(command)[:200]
     path = store.relay_dir(root) / "failures.json"
@@ -122,7 +147,7 @@ def failure_nudge(sid: str, command: str, root: Path, error: str = "") -> str:
     for old in [k for k in data if k != "open"][:-MAX_FAILURES]:  # newest sessions only, keeps the file small
         del data[old]
     _write(path, data)
-    return NUDGE
+    return NUDGE + hint(command, root)
 
 
 def resolve(sid: str, command: str, root: Path) -> None:
@@ -130,7 +155,7 @@ def resolve(sid: str, command: str, root: Path) -> None:
     path = store.relay_dir(root) / "failures.json"
     data = _read(path)
     last = data.get("open", {}).get(sid)
-    if not last or not command.split() or command.split()[0] != last["cmd"].split()[0] or re.search(r"\binstall\b", command):
+    if not last or not command.split() or command.split()[0] != last["cmd"].split()[0] or SETUP.search(command):
         return  # the last related success wins; installing a tool is not another form of the command
     last["fix"] = redact(command)[:200]
     _write(path, data)

@@ -99,7 +99,7 @@ def cmd_add(a: argparse.Namespace) -> int:
     r.overrides, r.check = a.overrides or r.overrides, a.check or r.check
     r.until, r.forbid = a.until or r.until, a.forbid or r.forbid
     r.by, r.said = a.by, a.said or r.said
-    r.forbid = r.forbid or guard.freeze_forbid(r.rule, r.paths)
+    r.forbid = guard.freeze_forbid(r.rule, r.paths) or r.forbid  # a freeze blocks every way to edit, not just the one named
     if r.check:
         res = checks.run(r, root)
         if res and not res.ok:
@@ -112,6 +112,8 @@ def cmd_add(a: argparse.Namespace) -> int:
         return 1
     print((f"updated {rid} (was: {was})" if old else f"saved {rid} -> {path.relative_to(root)}")
           + (f" [until: {r.until}]" if r.until else ""))
+    print(f"  why: {r.why}\n  applies: {r.applies()}\n  source: {r.origin()}"
+          + (f"\n  said: \"{r.said[:140]}\"" if r.said else ""))
     if a.replaces and a.replaces != rid:  # same id: the update already replaced it
         done = store.retire(a.replaces, f"replaced by {rid}", root)
         print(f"retired {a.replaces}" if done else f"warning: --replaces {a.replaces!r} not found", file=None if done else sys.stderr)

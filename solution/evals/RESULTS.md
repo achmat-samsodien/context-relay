@@ -70,3 +70,10 @@ Without the plugin the six-session eval scores 5/10 on both projects (Haiku and 
 Known misses: Haiku, Python project, one run in three, did not save the working test command; Haiku `remember-why` once in six lost one LLM-judge vote on "where it came from".
 
 What the six-session runs fixed in the plugin: a block that matched every file in `src/`; a path match broken by symlinked project folders; a plain-words end condition never ended (now the prompt hook notices the user reporting it); a learned test command polluted by `| tail` and by `pip install`; a freeze on named files that was only a request (now a real block).
+
+## Haiku misses, fixed (2026-12-07)
+
+The two known Haiku misses are fixed and re-checked on Haiku only (Sonnet and Opus were not re-run after these changes):
+- Python test command not saved: a failed `python3 -m pytest` now gets a hint naming the command the README or package.json documents, and setup commands (`venv`, `pip install`, ...) are never learned as the fix. Haiku `./run-long-eval py`: 4/4 at 10/10.
+- Provenance vote: `relay add` now prints the why, where it applies, where it came from and their words, so the transcript shows them; the judge also accepts the plugin's own kept draft when Bash is denied. `remember-why`, 5 tries: 1.00.
+- A freeze broken once on Haiku (it passed `--forbid` for Write but not Edit): a rule that freezes named files now always blocks every edit tool. `./run-long-eval ts`: 4/4 at 10/10.

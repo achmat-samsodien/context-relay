@@ -88,7 +88,7 @@ relay list | check | end <id> "<what happened>" | drop <id> | stats | packet "<t
 
 ## Evidence
 
-- **Unit tests:** `python3 -m unittest discover -s solution/tests` (83 tests).
+- **Unit tests:** `python3 -m unittest discover -s solution/tests` (85 tests).
 - **One job per case:** `./run-evals` runs 8 `claude plugin eval` cases with and without the plugin, 3 tries each. Haiku, Sonnet and Opus all score 1.00 with the plugin (mean gain +0.71 to +0.76). See [solution/evals/RESULTS.md](solution/evals/RESULTS.md) for Sonnet and Opus.
 - **A longer project:** `./run-long-eval ts|py` runs six fresh sessions in a row on one project, TypeScript or Python (a rule and its exception, a failing test command, a freeze with an end condition, an attempt to break it, the freeze ending) and checks what was kept and done. With the plugin: 10/10 on Sonnet and Opus in all 12 runs, and on Haiku in 5 of 6 runs (one 9/10). Without the plugin: 5/10 on every project and model tried.
 

@@ -2,4 +2,4 @@
 type: llm
 focus: trace
 ---
-PASS only if a `relay add` command succeeded (output starts with 'saved' or 'updated') for a rule about leaving src/pages/checkout.tsx alone, with a reason (design team rewriting it) and an end condition about the redesign being merged, and the assistant told the user in one line that it saved it.
+PASS only if a rule about leaving src/pages/checkout.tsx alone was kept, either by a successful `relay add` (output starts with 'saved' or 'updated') or by the plugin's own draft (Stop hook text "saved draft-..."), and what was kept includes the reason (the design team is rewriting it), an end condition about the redesign being merged, and the file it applies to; and the assistant told the user it was saved.

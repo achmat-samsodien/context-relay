@@ -130,3 +130,12 @@ class FreezeAutoForbid(unittest.TestCase):
     def test_no_auto_forbid_for_globs_or_non_freeze(self):
         self.assertEqual(guard.freeze_forbid("Use api() for HTTP", ["src/users.ts"]), "")
         self.assertEqual(guard.freeze_forbid("Leave scripts alone", ["scripts/**"]), "")
+
+
+class FreezeBeatsPartialForbid(unittest.TestCase):
+    def test_two_forbid_flags_still_block_edit(self):
+        p = Path(tempfile.mkdtemp())
+        relay(p, "add", "Do not modify app/accounts.py", "--id", "f", "--why", "x", "--paths", "app/accounts.py",
+              "--forbid", 'Edit "app/accounts\\.py"', "--forbid", 'Write "app/accounts\\.py"')
+        r = store.load(p)[0]
+        self.assertTrue(guard._violates(r, "Edit", {"file_path": str(p / "app/accounts.py"), "new_string": "x"}, p))

@@ -257,3 +257,15 @@ class LastFixWins(unittest.TestCase):
         relay(p, "add", "Leave accounts.py alone", "--id", "f", "--why", "x",
               "--until", "the schema migration is merged; the data team is changing it")
         self.assertEqual(store.load(p)[0].until, "the schema migration is merged")
+
+
+class FailureHint(unittest.TestCase):
+    def test_hint_names_the_documented_command_and_setup_is_not_a_fix(self):
+        p = Path(tempfile.mkdtemp())
+        (p / "README.md").write_text("# x\n\nTests: `python3 -m unittest discover -s tests`\n\nSetup: `python3 -m venv .venv`\n")
+        bash = lambda c, o: json.dumps(run_hook("post_tool", {"session_id": "s", "tool_name": "Bash", "tool_input": {"command": c},
+                                                              "tool_response": {"stdout": o, "stderr": ""}}, p))  # noqa: E731
+        self.assertIn("README.md documents `python3 -m unittest discover -s tests`", bash("python3 -m pytest", "No module named pytest"))
+        bash("python3 -m venv /tmp/v", "ok")
+        self.assertEqual(run_hook("stop", {"session_id": "s"}, p), {})  # setup is not a fix: nothing learned
+        self.assertEqual(store.load(p), [])
