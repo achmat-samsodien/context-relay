@@ -216,6 +216,15 @@ class PipedPythonFailure(unittest.TestCase):
         self.assertIn("failed", json.dumps(out))
 
 
+class PipedMakeFailure(unittest.TestCase):
+    def test_missing_make_target_through_a_pipe(self):
+        p = Path(tempfile.mkdtemp())
+        (p / "Makefile").write_text("test:\n\tgo test ./...\n")
+        out = run_hook("post_tool", {"session_id": "s", "tool_name": "Bash", "tool_input": {"command": "make check 2>&1 | tail -50"},
+                                     "tool_response": {"stdout": "make: *** No rule to make target 'check'.  Stop.", "stderr": ""}}, p)
+        self.assertIn("make test", json.dumps(out))
+
+
 class UntilMet(unittest.TestCase):
     def test_prompt_reporting_the_end_condition_nudges(self):
         p = Path(tempfile.mkdtemp())

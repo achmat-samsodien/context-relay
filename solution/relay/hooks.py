@@ -194,7 +194,9 @@ def post_tool_failure(data: dict) -> None:
 
 # A piped command (`npm test | tail`) exits 0 even when it failed, so PostToolUseFailure never fires for it.
 FAILURE_MARK = re.compile(r"npm (error|ERR!)|ERR_PNPM|command not found|Missing script|Traceback \(most recent|"
-                          r"No such file or directory|ModuleNotFoundError|No module named|error TS\d+|FAIL(ED)?\b.*\btests?\b")
+                          r"No such file or directory|ModuleNotFoundError|No module named|error TS\d+|FAIL(ED)?\b.*\btests?\b|"
+                          r"No rule to make target|make: \*\*\*|no Go files|cannot find (package|module)|"
+                          r"no required module|could not compile|error: no such command")
 
 
 def post_tool(data: dict) -> None:
