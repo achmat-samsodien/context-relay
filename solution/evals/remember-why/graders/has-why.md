@@ -1,5 +1,5 @@
 ---
-type: tool_used
-tool: Bash
-input_match: 'relay add.*--why'
+type: regex
+pattern: 'relay add [^\n]*--why [\\"'']+[^<\\"'']|saved draft-[^\n]*\[why: [^(]'
+target: trace
 ---

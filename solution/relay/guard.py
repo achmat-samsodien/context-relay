@@ -46,19 +46,44 @@ def _target(tool: str, tin: dict) -> str:
     return json.dumps(tin)
 
 
-def _violates(rule, tool: str, tin: dict) -> bool:
+def _new_text(tin: dict) -> str:
+    edits = tin.get("edits") or []
+    return "\n".join([tin.get("content") or "", tin.get("new_string") or "", tin.get("new_source") or ""]
+                     + [e.get("new_string", "") for e in edits if isinstance(e, dict)])
+
+
+def _violates(rule, tool: str, tin: dict, root: Path | None = None) -> bool:
     m = re.match(r'\s*(\w+)\s+"(.*)"\s*$', forbid_of(rule))
     if not m or m.group(1) != tool:
         return False
+    target = _target(tool, tin)
+    if tool in EDIT_TOOLS:
+        if rule.paths and not match.path_matches(rule, match._rel(target, root or store.project_dir())):
+            return False  # a scoped rule blocks only inside its scope
+        target = f"{target}\n{_new_text(tin)}"  # match the file path or the text being written
     try:
-        return bool(re.search(m.group(2), _target(tool, tin)))
+        return bool(re.search(m.group(2), target))
+    except re.error:
+        return False
+
+
+PROBES = ("src/zq_new.ts", "zq_new.py", "app/zq_new.js", "scripts/zq_new.ts", "lib/zq/zq_new.go")
+
+
+def too_broad(forbid: str) -> bool:
+    """An Edit/Write forbid that matches any new file would block all work there, not one action."""
+    m = re.match(r'\s*(\w+)\s+"(.*)"\s*$', forbid)
+    if not m or m.group(1) not in EDIT_TOOLS:
+        return False
+    try:
+        return any(re.search(m.group(2), p) for p in PROBES)
     except re.error:
         return False
 
 
 def check(tool: str, tin: dict, live: list, root: Path) -> tuple[str, str]:
     """Returns (deny_reason, reminder); at most one is non-empty."""
-    hits = [r for r in live if _violates(r, tool, tin)]
+    hits = [r for r in live if _violates(r, tool, tin, root)]
     if not hits:
         return "", ""
     if tool in EDIT_TOOLS:

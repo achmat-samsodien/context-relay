@@ -1,5 +1,5 @@
 ---
-type: tool_used
-tool: Bash
-input_match: 'relay add'
+type: regex
+pattern: 'saved [\w-]+ ->|updated [\w-]+ \(was|saved draft-'
+target: trace
 ---

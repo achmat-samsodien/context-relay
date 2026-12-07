@@ -11,7 +11,7 @@ Save first, then tell: run `relay add` as its own command (never chained with &&
 - `--replaces <id>`: retire an old rule this supersedes
 - `--until`: temporary; a date, a check spec, or plain words ("redesign merged"). When it's over: `relay end <id> "<what happened>"`
 - `--check "<spec>"`: `exists|absent <glob>`, `contains|lacks <glob> "regex"`, joined by ` && `
-- `--forbid '<Tool> "<regex>"'`: block that tool call
+- `--forbid '<Tool> "<regex>"'`: block it. Edit/Write: matches path or written text; keep narrow
 - `--by claude` if it was your call. Never store secrets; add refuses them.
 
 Also: `relay list|check|drop <id>|stats|packet "<task>"`. One sentence per rule.

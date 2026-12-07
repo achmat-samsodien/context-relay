@@ -46,18 +46,24 @@ def covered(root: Path, said: str) -> bool:
     return any((t := _tokens(r.rule)) and t <= words or _similar(r.rule, rule) for r in store.load(root))
 
 
-def save_draft(root: Path, said: str) -> str:
-    """Save a draft rule from `said`; return its id, or "" when there is nothing safe to keep."""
+def summary(r: store.Rule) -> str:
+    """One line of what the draft kept, so Claude, the user and anyone reading the transcript can see it."""
+    extra = "".join(f" [{k}: {v}]" for k, v in (("why", r.why), ("paths", ", ".join(r.paths)), ("until", r.until)) if v)
+    return f"{r.rule}{extra}"
+
+
+def save_draft(root: Path, said: str) -> store.Rule | None:
+    """Save a draft rule from `said`; return it, or None when there is nothing safe to keep."""
     if not said or len(said) < 12:
-        return ""
+        return None
     p = parse(said)
     if len(p["rule"]) < 8:
-        return ""
+        return None
     rid = "draft-" + store.slug(p["rule"])[:40]
     rule = store.Rule(id=rid, rule=p["rule"], why=p["why"] or "(not given; refine with relay add --replaces)",
                       paths=p["paths"], until=p["until"], by="auto-draft", said=said)
     try:
         store.save(rule, root)
     except (ValueError, OSError):
-        return ""
-    return rid
+        return None
+    return rule

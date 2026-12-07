@@ -3,11 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_relay import run_hook
+from test_relay import relay, run_hook
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from relay import guard  # noqa: E402
+from relay import guard, store  # noqa: E402
 
 
 def write_rule(project: Path, rid: str, body: str) -> None:
@@ -96,3 +96,26 @@ class GuardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ForbidScopeAndText(unittest.TestCase):
+    """Found by run-long-eval: Haiku saved `Write "src/.*"`, which blocked every correct file in src/."""
+
+    def setUp(self):
+        self.p = Path(tempfile.mkdtemp())
+
+    def test_too_broad_refused(self):
+        bad = relay(self.p, "add", "Use api() in src", "--why", "auth", "--paths", "src/**", "--forbid", 'Write "src/.*"')
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("every file", bad.stderr)
+        ok = relay(self.p, "add", "Leave checkout alone", "--why", "redesign", "--forbid", r'Edit "src/pages/checkout\.tsx"')
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+
+    def test_text_match_inside_scope_only(self):
+        relay(self.p, "add", "No raw fetch in src", "--id", "nofetch", "--why", "auth", "--paths", "src/**",
+              "--forbid", r'Write "fetch\("')
+        live = store.load(self.p)
+        w = lambda path, text: guard._violates(live[0], "Write", {"file_path": str(self.p / path), "content": text}, self.p)  # noqa: E731
+        self.assertTrue(w("src/orders.ts", "await fetch('/orders')"))
+        self.assertFalse(w("src/orders.ts", "await api('/orders')"))
+        self.assertFalse(w("scripts/seed.ts", "await fetch('/seed')"))

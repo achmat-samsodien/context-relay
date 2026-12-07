@@ -7,7 +7,7 @@ import shlex
 import sys
 from datetime import date
 
-from . import checks, hooks, match, packets, stats, store
+from . import checks, guard, hooks, match, packets, stats, store
 from .secrets import looks_secret
 
 
@@ -49,6 +49,9 @@ def _bad_forbid(v: str) -> str:
             return ("--forbid must be '<Tool> \"<regex>\"' with Tool one of " + ", ".join(sorted(FORBID_TOOLS))
                     + ", e.g. --forbid 'Bash \"^npm test\\b\"'")
         re.compile(parts[1])
+        if guard.too_broad(v):
+            return ("--forbid would block every file there. Name the exact file (Edit \"src/pages/checkout\\.tsx\") "
+                    "or the text that must not be written (Write \"fetch\\(\") with --paths for where.")
     except (ValueError, re.error) as e:
         return f"--forbid invalid: {e}"
     return ""

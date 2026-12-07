@@ -11,7 +11,7 @@ from .store import Rule
 def _rel(path: str, root: Path) -> str:
     p = Path(path)
     try:
-        p = p.resolve().relative_to(root)
+        p = p.resolve().relative_to(Path(root).resolve())
     except (ValueError, OSError):
         pass
     return p.as_posix().removeprefix("./")
