@@ -3,7 +3,7 @@ name: remember
 description: Save, scope or prune project rules when the user corrects you, states a rule, decision or exception, or says "remember".
 ---
 
-Save first, then tell: run `relay add "<rule>" --why "<reason>" [flags]`, then say one line: "Saved <id> (relay drop <id> to undo)". Don't ask permission. Their words and time are recorded automatically.
+Save first, then tell: run `relay add` as its own command (never chained with && or ;): `relay add "<rule>" --why "<reason>" [flags]`, then say one line: "Saved <id> (relay drop <id> to undo)". Don't ask permission. Their words and time are recorded automatically.
 
 - `--why` is required
 - `--paths "glob,.."` / `--tasks "kw,.."`: scope (default everywhere; scope whenever you can)

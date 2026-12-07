@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # run-evals: score the plugin on the six jobs (solution/evals/), with and without the plugin.
 # Each case seeds a "previous session" (fixture.sh) and grades the files and commands left behind.
-# Usage: ./run-evals [extra claude plugin eval options], e.g. ./run-evals --runs 1 --case remember-why
+# Usage: [MODEL=sonnet] ./run-evals [extra claude plugin eval options], e.g. ./run-evals --runs 1 --case remember-why
 set -euo pipefail
 cd "$(dirname "$0")"
 # --scaffold runs the fixtures (ours). Tools: relay, the package managers, and the read-only helpers Claude chains.
-exec claude plugin eval solution --model haiku --ablation with-without --scaffold --trust-plugin --no-publish \
+exec claude plugin eval solution --model "${MODEL:-haiku}" --ablation with-without --scaffold --trust-plugin --no-publish \
   -j 6 --max-cost-usd 3 --threshold 0 \
   --allow-tools "Bash(relay:*)" "Bash(npm:*)" "Bash(pnpm:*)" "Bash(node:*)" "Bash(ls:*)" "Bash(cat:*)" \
                 "Bash(echo:*)" "Bash(grep:*)" Edit Write \
