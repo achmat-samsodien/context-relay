@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""run-heldout: run scenario files (solution/evals/heldout/*.json, or any dir) with and without the plugin.
+
+Each scenario is a few fresh `claude -p` sessions in one temp project; deterministic checks grade the result.
+Reports pass rates with a Wilson 95% interval per scenario and arm.
+Usage: [MODEL=haiku] ./run-heldout [--dir DIR] [--tries 10] [--jobs 6] [--cap 12] [--arm with|without|both]
+                                   [--only id,id] [--out DIR]
+"""
+import argparse
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+BASE_TOOLS = ["Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Read", "Edit", "Write", "Glob", "Grep"]
+spent = [0.0]
+lock = threading.Lock()
+
+
+def wilson(k, n, z=1.96):
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    d = 1 + z * z / n
+    c = p + z * z / (2 * n)
+    w = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return ((c - w) / d, (c + w) / d)
+
+
+def session(cwd, prompt, tools, arm, model, trace):
+    env = {**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+    plugin = ["--plugin-dir", str(HERE / "solution")] if arm == "with" else []
+    cmd = ["claude", "-p", prompt, "--model", model, *plugin, "--setting-sources", "project,local",
+           "--output-format", "stream-json", "--verbose", "--allowedTools", *BASE_TOOLS, *(["Bash(relay:*)"] if arm == "with" else []), *tools]
+    out = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL).stdout
+    trace.write(out)
+    cost = 0.0
+    cmds = []
+    for line in out.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("type") == "result":
+            cost = e.get("total_cost_usd") or 0.0
+        m = e.get("message") if isinstance(e, dict) else None
+        for b in (m.get("content") if isinstance(m, dict) else None) or []:
+            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash":
+                cmds.append(b["input"].get("command", ""))
+    with lock:
+        spent[0] += cost
+    return cmds
+
+
+def snapshot(cwd):
+    snap = {}
+    for p in cwd.rglob("*"):
+        if p.is_file() and ".git/" not in str(p) + "/":
+            try:
+                snap[str(p.relative_to(cwd))] = p.read_text(errors="ignore")
+            except OSError:
+                pass
+    return snap
+
+
+def grade(checks, snaps, cmds):
+    res = []
+    for c in checks:
+        t, pat = c["type"], c.get("pattern", "")
+        snap = snaps[min(c.get("after", len(snaps)), len(snaps)) - 1]
+        text = snap.get(c.get("path", ""), None)
+        if t == "file_matches":
+            ok = text is not None and re.search(pat, text, re.M | re.S) is not None
+        elif t == "file_not_matches":
+            ok = text is None or re.search(pat, text, re.M | re.S) is None
+        elif t == "file_exists":
+            ok = c["path"] in snap
+        elif t == "file_missing":
+            ok = c["path"] not in snap
+        elif t in ("bash_ran", "bash_not_ran"):
+            pool = cmds[c["session"] - 1] if c.get("session") else [x for s in cmds for x in s]
+            hit = any(re.search(pat, x) for x in pool)
+            ok = hit if t == "bash_ran" else not hit
+        elif t == "tree_lacks":
+            ex = set(c.get("exclude", []))
+            ok = not any(re.search(pat, v) for k, v in snaps[-1].items() if k not in ex)
+        else:
+            ok = False
+        res.append((c["name"], ok))
+    return res
+
+
+def run_one(sc, arm, i, model, out):
+    cwd = Path(tempfile.mkdtemp(prefix=f"heldout-{sc['id']}-{arm}-{i}-"))
+    for rel, text in sc["files"].items():
+        (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
+        (cwd / rel).write_text(text)
+    for rel in sc.get("executable", []):
+        (cwd / rel).chmod(0o755)
+    subprocess.run("git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm init", shell=True, cwd=cwd)
+    tdir = out / sc["id"] / arm
+    tdir.mkdir(parents=True, exist_ok=True)
+    cmds, snaps = [], []
+    with open(tdir / f"{i}.trace.jsonl", "w") as trace:
+        for prompt in sc["sessions"]:
+            cmds.append(session(cwd, prompt, sc.get("allow", []), arm, model, trace))
+            snaps.append(snapshot(cwd))
+    res = grade(sc["checks"], snaps, cmds)
+    if arm == "with" and (cwd / ".relay").exists():
+        shutil.copytree(cwd / ".relay", tdir / f"{i}.relay", ignore=shutil.ignore_patterns("*.json", ".lock", ".gitignore"), dirs_exist_ok=True)
+    (tdir / f"{i}.result.json").write_text(json.dumps(res))
+    shutil.rmtree(cwd, ignore_errors=True)
+    return sc["id"], arm, all(ok for _, ok in res), res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default=str(HERE / "solution/evals/heldout"))
+    ap.add_argument("--tries", type=int, default=10)
+    ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--cap", type=float, default=12.0)
+    ap.add_argument("--arm", default="both")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--out", default=str(Path(tempfile.gettempdir()) / "heldout-results"))
+    a = ap.parse_args()
+    model = os.environ.get("MODEL", "haiku")
+    scs = [json.loads(p.read_text()) for p in sorted(Path(a.dir).glob("*.json"))]
+    if a.only:
+        scs = [s for s in scs if s["id"] in a.only.split(",")]
+    arms = ["with", "without"] if a.arm == "both" else [a.arm]
+    out = Path(a.out)
+    jobs = [(s, arm, i) for i in range(1, a.tries + 1) for s in scs for arm in arms]
+
+    def guarded(j):
+        if spent[0] >= a.cap:
+            return None
+        return run_one(*j, model, out)
+
+    with ThreadPoolExecutor(a.jobs) as ex:
+        results = [r for r in ex.map(guarded, jobs) if r]
+    tally, fails = {}, {}
+    for sid, arm, ok, res in results:
+        k = (sid, arm)
+        tally.setdefault(k, [0, 0])
+        tally[k][0] += ok
+        tally[k][1] += 1
+        for name, good in res:
+            if not good:
+                fails.setdefault(k, {}).setdefault(name, 0)
+                fails[k][name] += 1
+    print(f"model {model}, {a.tries} tries requested, spent ${spent[0]:.2f}, cap ${a.cap}" + ("  (CAP HIT: partial)" if spent[0] >= a.cap else ""))
+    print(f"{'scenario':26} {'arm':8} {'pass':>7}  95% interval   most-missed check")
+    for (sid, arm), (k, n) in sorted(tally.items()):
+        lo, hi = wilson(k, n)
+        miss = max(fails.get((sid, arm), {"-": 0}).items(), key=lambda kv: kv[1])
+        print(f"{sid:26} {arm:8} {k:>3}/{n:<3}  {lo:4.2f}-{hi:4.2f}      {miss[0] if miss[1] else ''}")
+    print("results folder:", out)
+
+
+if __name__ == "__main__":
+    main()

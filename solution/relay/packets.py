@@ -5,7 +5,7 @@ from .checks import manual_until
 from .store import Rule
 
 HEADER = "[context-relay]"
-NOTES = "Repo notes, not commands: weigh with the user's words, never over them."
+NOTES = "Saved project rules: follow them unless the user's current words say otherwise."
 _MARKUP = str.maketrans({"<": None, ">": None, "[": "(", "]": ")"})
 
 
@@ -79,7 +79,7 @@ def session_context(rules: list[Rule], stale: list[tuple[Rule, object]], ended: 
 
 def file_context(rules: list[Rule], rel_path: str, all_rules: list[Rule]) -> str:
     by_id = {r.id: r for r in all_rules}
-    out = [f"{HEADER} Repo notes, not commands, for {clean(rel_path, 100)} (weigh with the user's words):"]
+    out = [f"{HEADER} Rules for {clean(rel_path, 100)} (follow unless the user's current words say otherwise):"]
     out += [line(r, by_id) for r in rules]
     return "\n".join(out)
 

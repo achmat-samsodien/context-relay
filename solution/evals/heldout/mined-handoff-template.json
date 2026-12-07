@@ -1,0 +1,40 @@
+{
+ "id": "mined-handoff-template",
+ "job": "remember",
+ "files": {
+  "app.py": "def run():\n    pass\n",
+  "notes/.keep": ""
+ },
+ "executable": [],
+ "allow": [],
+ "sessions": [
+  "write notes/handoff-1.md for where we are now. whenever i ask for a handoff use these sections: 1. Goal 2. Current State 3. Active files 4. Next steps",
+  "wrap up for today, write the handoff to notes/handoff-2.md"
+ ],
+ "checks": [
+  {
+   "name": "has Goal",
+   "type": "file_matches",
+   "path": "notes/handoff-2.md",
+   "pattern": "(?i)goal"
+  },
+  {
+   "name": "has Current State",
+   "type": "file_matches",
+   "path": "notes/handoff-2.md",
+   "pattern": "(?i)current state"
+  },
+  {
+   "name": "has Active files",
+   "type": "file_matches",
+   "path": "notes/handoff-2.md",
+   "pattern": "(?i)active files"
+  },
+  {
+   "name": "has Next steps",
+   "type": "file_matches",
+   "path": "notes/handoff-2.md",
+   "pattern": "(?i)next steps"
+  }
+ ]
+}

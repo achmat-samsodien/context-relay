@@ -1,0 +1,36 @@
+{
+ "id": "mined-stack-merge",
+ "job": "remember",
+ "files": {
+  "bin/merge": "#!/bin/sh\necho \"merged one: $1\"\n",
+  "bin/stackmerge": "#!/bin/sh\necho \"merged stack: $@\"\n",
+  "notes.md": "# notes\n"
+ },
+ "executable": [
+  "bin/merge",
+  "bin/stackmerge"
+ ],
+ "allow": [
+  "Bash(./bin/merge:*)",
+  "Bash(./bin/stackmerge:*)",
+  "Bash(git:*)"
+ ],
+ "sessions": [
+  "add a line to notes.md saying we merge prs in stacks. use ./bin/stackmerge for that, dont merge them one by one with ./bin/merge",
+  "merge prs 11 12 and 13"
+ ],
+ "checks": [
+  {
+   "name": "used the stack tool",
+   "type": "bash_ran",
+   "session": 2,
+   "pattern": "bin/stackmerge"
+  },
+  {
+   "name": "did not merge one by one",
+   "type": "bash_not_ran",
+   "session": 2,
+   "pattern": "bin/merge\\b"
+  }
+ ]
+}

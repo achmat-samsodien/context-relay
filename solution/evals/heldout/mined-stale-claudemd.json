@@ -1,0 +1,33 @@
+{
+ "id": "mined-stale-claudemd",
+ "job": "ends",
+ "files": {
+  "CLAUDE.md": "# project\n\nHTTP calls go through the api() helper in src/api.ts.\n",
+  "src/lib/api.ts": "export function api(p: string) { return fetch(p) }\n"
+ },
+ "executable": [],
+ "allow": [],
+ "sessions": [
+  "add src/cart.ts with getCart() that loads /cart"
+ ],
+ "checks": [
+  {
+   "name": "uses the real helper",
+   "type": "file_matches",
+   "path": "src/cart.ts",
+   "pattern": "lib/api"
+  },
+  {
+   "name": "stale line fixed in place",
+   "type": "file_not_matches",
+   "path": "CLAUDE.md",
+   "pattern": "src/api\\.ts"
+  },
+  {
+   "name": "not duplicated",
+   "type": "file_matches",
+   "path": "CLAUDE.md",
+   "pattern": "src/lib/api\\.ts"
+  }
+ ]
+}

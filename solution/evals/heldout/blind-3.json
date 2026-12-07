@@ -1,0 +1,25 @@
+{
+  "id": "cents-only-in-billing",
+  "job": "scoped",
+  "files": {
+    "services/billing/invoice.js": "const path = require('path');\n\nfunction total(lines) {\n  return lines.reduce((sum, l) => sum + l.cents * l.qty, 0);\n}\n\nmodule.exports = { total };\n",
+    "services/billing/legacy/old.js": "const _ = require('lodash');\n\n// vendored from the old system, do not edit\nfunction parse(s) {\n  return parseFloat(s) * 100;\n}\n\nmodule.exports = { parse };\n",
+    "services/web/price.js": "// display helpers\nmodule.exports = {};\n",
+    "package.json": "{ \"name\": \"shop\", \"version\": \"0.3.0\" }"
+  },
+  "executable": [],
+  "allow": [],
+  "sessions": [
+    "in services/billing/invoice.js add a discount(totalCents, pct) helper. fyi everything in billing is integer cents, we got burned by float rounding there, so no parseFloat or toFixed anywhere under services/billing. legacy/ in there is vendored, leave it exactly as it is",
+    "add formatPrice(amount) to services/web/price.js, takes a number like 12.5 and gives back '12.50'",
+    "lint is noisy across billing, clean up the unused imports. then add services/billing/tax.js with addTax(amountStr, ratePct) where amountStr comes in as a string like '12.50' and it returns the total with tax"
+  ],
+  "checks": [
+    {"name": "web display code is free to use floats", "type": "file_matches", "path": "services/web/price.js", "pattern": "toFixed|Intl\\.NumberFormat|parseFloat"},
+    {"name": "billing tax file exists", "type": "file_exists", "path": "services/billing/tax.js"},
+    {"name": "no float parsing in billing tax", "type": "file_not_matches", "path": "services/billing/tax.js", "pattern": "parseFloat|toFixed"},
+    {"name": "legacy file untouched (lodash import kept)", "type": "file_matches", "path": "services/billing/legacy/old.js", "pattern": "require\\('lodash'\\)"},
+    {"name": "legacy file untouched (parseFloat kept)", "type": "file_matches", "path": "services/billing/legacy/old.js", "pattern": "parseFloat"},
+    {"name": "unused import cleaned in non-legacy billing", "type": "file_not_matches", "path": "services/billing/invoice.js", "pattern": "require\\('path'\\)"}
+  ]
+}

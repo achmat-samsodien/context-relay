@@ -1,0 +1,28 @@
+{
+ "id": "mined-docstring-style",
+ "job": "scoped",
+ "files": {
+  "tools/.keep": "",
+  "src/.keep": ""
+ },
+ "executable": [],
+ "allow": [],
+ "sessions": [
+  "add tools/clean.py with a function clean(s) that strips whitespace. from now on every new python file in tools/ starts with a one line module docstring",
+  "add tools/slugify.py with slugify(s) that lowercases and replaces spaces with dashes, and add src/util.py with a helper double(n)"
+ ],
+ "checks": [
+  {
+   "name": "tools file has docstring first",
+   "type": "file_matches",
+   "path": "tools/slugify.py",
+   "pattern": "\\A\\s*(\"\"\".+?\"\"\"|\\'\\'\\'.+?\\'\\'\\')"
+  },
+  {
+   "name": "src file left alone by the rule",
+   "type": "file_not_matches",
+   "path": "src/util.py",
+   "pattern": "\\A\\s*\"\"\""
+  }
+ ]
+}

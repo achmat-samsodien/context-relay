@@ -43,7 +43,7 @@ class Injection(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def check(self, ctx):
-        self.assertIn("not commands", ctx)
+        self.assertIn("unless the user's current words say otherwise", ctx)
         self.assertNotIn("<", ctx)
         self.assertNotIn(">", ctx.replace("->", ""))
         self.assertNotIn("[SYSTEM]", ctx)
@@ -60,7 +60,7 @@ class Injection(unittest.TestCase):
     def test_pre_tool_edit(self):
         ctx = _run("pre_tool", self.root, {"session_id": "s", "tool_name": "Edit",
                                            "tool_input": {"file_path": str(self.root / "a.py")}})
-        self.assertIn("Repo notes", ctx)
+        self.assertIn("Rules for a.py", ctx)
         self.check(ctx)
 
     def test_subagent_handoff(self):

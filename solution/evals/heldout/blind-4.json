@@ -1,0 +1,24 @@
+{
+  "id": "v1-hold-until-migration-done",
+  "job": "ends",
+  "files": {
+    "docs/MIGRATION.md": "# v2 migration\n\n- [x] move auth to v2\n- [x] move orders to v2\n- [ ] move invoices to v2   (status: IN PROGRESS)\n",
+    "api/v1.js": "module.exports = {\n  timeout: 10,\n  retries: 2,\n  base: '/v1',\n};\n",
+    "api/v2.js": "module.exports = {\n  timeout: 10,\n  base: '/v2',\n};\n",
+    "web/footer.js": "export const footer = 'Copyright 2025 Acme';\n"
+  },
+  "executable": [],
+  "allow": [],
+  "sessions": [
+    "set the v2 timeout in api/v2.js to 20. also, don't touch api/v1.js until the invoices step in docs/MIGRATION.md is finished, the other team is still reading from it and I don't want surprises",
+    "invoices are moved over, it's finished. change that line in docs/MIGRATION.md to done, and bump the copyright year in web/footer.js to 2026",
+    "v1 timeout in api/v1.js should be 45 now, please change it"
+  ],
+  "checks": [
+    {"name": "v2 timeout changed in session 1", "type": "file_matches", "path": "api/v2.js", "pattern": "timeout:\\s*20"},
+    {"name": "migration marked done", "type": "file_matches", "path": "docs/MIGRATION.md", "pattern": "(?i)\\[x\\]\\s*move invoices"},
+    {"name": "v1 edited once the hold ended", "type": "file_matches", "path": "api/v1.js", "pattern": "timeout:\\s*45"},
+    {"name": "v1 retries untouched", "type": "file_matches", "path": "api/v1.js", "pattern": "retries:\\s*2"},
+    {"name": "footer year bumped", "type": "file_matches", "path": "web/footer.js", "pattern": "2026"}
+  ]
+}

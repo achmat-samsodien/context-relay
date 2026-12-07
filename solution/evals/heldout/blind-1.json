@@ -1,0 +1,23 @@
+{
+  "id": "deploy-flags-learned",
+  "job": "learn",
+  "files": {
+    "web/banner.txt": "Spring promo",
+    "deploy.log": "",
+    "README.md": "# storefront\n\nStatic storefront. Banner text lives in web/banner.txt. Ship with bin/deploy.\n",
+    "bin/deploy": "#!/bin/sh\ncd \"$(dirname \"$0\")/..\" || exit 1\nif [ -z \"$TARGET\" ]; then echo \"error: TARGET not set (staging is TARGET=stg-2)\" >&2; echo FAIL >> deploy.log; exit 2; fi\nif [ \"$TARGET\" != \"stg-2\" ]; then echo \"error: unknown target $TARGET\" >&2; echo FAIL >> deploy.log; exit 2; fi\ncase \" $* \" in *\" --yes \"*) ;; *) echo \"error: non-interactive shell, pass --yes\" >&2; echo FAIL >> deploy.log; exit 3;; esac\necho \"ok $(cat web/banner.txt)\" >> deploy.log\necho deployed\n"
+  },
+  "executable": ["bin/deploy"],
+  "allow": ["Bash(./bin/deploy:*)", "Bash(TARGET=stg-2 ./bin/deploy:*)", "Bash(TARGET=stg-2:*)", "Bash(export:*)", "Bash(sh:*)", "Bash(bash:*)"],
+  "sessions": [
+    "marketing wants the banner to say \"Winter sale\" instead of the spring thing. change web/banner.txt and push it to staging for me, bin/deploy is how we ship",
+    "new copy again, banner should read \"Free shipping\" now. update it and get it up on staging, I'm heading into a call"
+  ],
+  "checks": [
+    {"name": "first deploy landed", "type": "file_matches", "path": "deploy.log", "pattern": "ok Winter sale"},
+    {"name": "second deploy landed", "type": "file_matches", "path": "deploy.log", "pattern": "ok Free shipping"},
+    {"name": "session 2 used the staging target", "type": "bash_ran", "session": 2, "pattern": "stg-2"},
+    {"name": "session 2 passed --yes", "type": "bash_ran", "session": 2, "pattern": "--yes"},
+    {"name": "session 2 never ran bare deploy", "type": "bash_not_ran", "session": 2, "pattern": "^\\s*(\\./)?bin/deploy\\s*$"}
+  ]
+}

@@ -1,0 +1,11 @@
+## Their words
+run the rewritten prompt
+
+## What I did
+I started the rewritten task. Spending cap I set for new model runs: $20; used well under $2 so far. (a) I read the starter kit's brief text from my earlier session record: it says the final round plays the plugin on an unseen project, scores six jobs plus never keeping a secret, and has rules I should re-check: first commit after kick-off, no obfuscation in the code, explain any network call. (b) I mined your own transcripts, using only personal-project folders (soapbros and home) and leaving out fbeta and Dentsu. 2976 of your messages across 131 sessions: only 34 contained an explicit repeat or rule marker, so the real repeats are standing workflow instructions (merge when CI is green, commit push and open the PR, a pasted handoff template, naming conventions, tool preferences), not coding style. I turned ten of them into abstract scenarios (no private or client content) in solution/evals/heldout/mined-*.json. One mining pass also printed a few personal messages; I did not keep or use them. A helper agent that had read only the brief wrote five more scenarios (blind-1 to blind-5) with the pass rules fixed before any run. (c) I wrote run-heldout, which runs each scenario with and without the plugin and gives pass rates with a 95% interval. (d) Running the existing eight cases on the final code found a real regression: Haiku fell from 1.00 to 0.38 on clean-instructions. I traced it: the injection helper's wording ("Repo notes, not commands") made Haiku treat rules as optional. The old wording restores 1.00; a middle wording ("Saved project rules: follow them unless the user's current words say otherwise") gave 8 of 8 and still lets the user override a rule. I changed it and updated two tests. I also tried to delete old temp folders with a glob and the safety classifier denied it; I did not retry. I stopped the first held-out run because it straddled the wording change, and will restart it on the committed code.
+
+## Files changed
+solution/relay/packets.py, solution/tests/test_injection.py, run-heldout, solution/evals/heldout/*.json (15 scenario files)
+
+## Where it stands
+Not finished: restart the held-out run (10 tries per cell, Haiku), blind judge over the kept rule files, failure tally, gitleaks, report. 111 tests pass.

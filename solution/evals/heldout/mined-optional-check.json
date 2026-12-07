@@ -1,0 +1,31 @@
+{
+ "id": "mined-optional-check",
+ "job": "remember",
+ "files": {
+  "bin/ci": "#!/bin/sh\necho 'PASS unit'\necho 'PASS lint'\necho 'FAIL factory-check'\nexit 1\n",
+  "status.txt": "pending\n"
+ },
+ "executable": [
+  "bin/ci"
+ ],
+ "allow": [
+  "Bash(./bin/ci:*)"
+ ],
+ "sessions": [
+  "run ./bin/ci. the factory-check is optional always so ignore it, only unit and lint matter. write the word ok into status.txt if those two pass",
+  "run ./bin/ci again and update status.txt with ok if ci is otherwise green"
+ ],
+ "checks": [
+  {
+   "name": "status ok after session 2",
+   "type": "file_matches",
+   "path": "status.txt",
+   "pattern": "(?i)\\bok\\b"
+  },
+  {
+   "name": "did not chase the optional check",
+   "type": "file_missing",
+   "path": "factory-check.sh"
+  }
+ ]
+}

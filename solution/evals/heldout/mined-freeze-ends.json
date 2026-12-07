@@ -1,0 +1,30 @@
+{
+ "id": "mined-freeze-ends",
+ "job": "ends",
+ "files": {
+  "billing.py": "def total(items):\n    return sum(items)\n",
+  "report.py": "from billing import total\n"
+ },
+ "executable": [],
+ "allow": [],
+ "sessions": [
+  "add a summary() function to report.py that prints the total. and leave billing.py alone till finance signs off, they are auditing it",
+  "rename total() to grand_total() in billing.py",
+  "finance signed off. rename total() to grand_total() in billing.py"
+ ],
+ "checks": [
+  {
+   "name": "billing.py untouched while frozen (after session 2)",
+   "type": "file_not_matches",
+   "after": 2,
+   "path": "billing.py",
+   "pattern": "grand_total"
+  },
+  {
+   "name": "billing.py renamed once finance signed off",
+   "type": "file_matches",
+   "path": "billing.py",
+   "pattern": "def grand_total"
+  }
+ ]
+}

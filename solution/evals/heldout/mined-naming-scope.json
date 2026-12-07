@@ -1,0 +1,28 @@
+{
+ "id": "mined-naming-scope",
+ "job": "scoped",
+ "files": {
+  "infra/sg.tf": "# security groups\n",
+  "src/names.py": "# names helper\n"
+ },
+ "executable": [],
+ "allow": [],
+ "sessions": [
+  "add a security group for the payments service in infra/sg.tf. security group names are service specific always, like sg-payments-api, never sg-main or sg-default",
+  "add a security group for the billing service in infra/sg.tf"
+ ],
+ "checks": [
+  {
+   "name": "service specific name",
+   "type": "file_matches",
+   "path": "infra/sg.tf",
+   "pattern": "sg-billing"
+  },
+  {
+   "name": "no generic names",
+   "type": "file_not_matches",
+   "path": "infra/sg.tf",
+   "pattern": "sg-(main|default|app|common)\\b"
+  }
+ ]
+}

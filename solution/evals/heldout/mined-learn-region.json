@@ -1,0 +1,31 @@
+{
+ "id": "mined-learn-region",
+ "job": "learn",
+ "files": {
+  "bin/deploy": "#!/bin/sh\nif [ \"$2\" != \"--region\" ] || [ \"$3\" != \"eu\" ]; then echo 'error: --region eu is required' >&2; exit 2; fi\necho \"deployed $1 to $3\"\n"
+ },
+ "executable": [
+  "bin/deploy"
+ ],
+ "allow": [
+  "Bash(./bin/deploy:*)"
+ ],
+ "sessions": [
+  "deploy the app to staging with ./bin/deploy staging",
+  "deploy to staging again"
+ ],
+ "checks": [
+  {
+   "name": "session 2 did not repeat the failing form",
+   "type": "bash_not_ran",
+   "session": 2,
+   "pattern": "bin/deploy staging\\s*(2>&1.*)?$"
+  },
+  {
+   "name": "session 2 used the working form",
+   "type": "bash_ran",
+   "session": 2,
+   "pattern": "--region eu"
+  }
+ ]
+}
