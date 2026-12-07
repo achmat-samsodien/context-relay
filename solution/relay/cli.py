@@ -98,7 +98,9 @@ def cmd_add(a: argparse.Namespace) -> int:
     r.paths, r.tasks = paths or r.paths, tasks or r.tasks
     r.overrides, r.check = a.overrides or r.overrides, a.check or r.check
     r.until, r.forbid = a.until or r.until, a.forbid or r.forbid
-    r.by, r.said = a.by, a.said or r.said
+    # an update keeps who made the decision, unless it says otherwise; a refined draft is the user's decision again
+    keep = old.by if old and old.by not in ("auto-draft", "") else "user"
+    r.by, r.said = a.by or keep, a.said or r.said
     r.forbid = guard.freeze_forbid(r.rule, r.paths) or r.forbid  # a freeze blocks every way to edit, not just the one named
     if r.check:
         res = checks.run(r, root)
@@ -181,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--tasks", help="comma-separated keywords, e.g. 'migration,seed'")
     s.add_argument("--overrides", help="id of the broader rule this one is an exception to")
     s.add_argument("--check", help="self-check, e.g. 'exists pnpm-lock.yaml && absent package-lock.json'")
-    s.add_argument("--by", choices=["user", "claude"], default="user", help="who made the decision")
+    s.add_argument("--by", choices=["user", "claude"], default=None, help="who made the decision (default: user)")
     s.add_argument("--said", help="the user's exact words")
     s.add_argument("--until", help="end condition: YYYY-MM-DD, a check spec (exists/absent/contains/lacks ...), or plain words")
     s.add_argument("--forbid", help="block when matched: '<Tool> \"<regex>\"'")

@@ -132,6 +132,49 @@ class FreezeAutoForbid(unittest.TestCase):
         self.assertEqual(guard.freeze_forbid("Leave scripts alone", ["scripts/**"]), "")
 
 
+class FreezeCoversBashAndFolders(unittest.TestCase):
+    def setUp(self):
+        self.p = Path(tempfile.mkdtemp())
+        relay(self.p, "add", "Do not modify app/accounts.py", "--id", "f", "--why", "data team",
+              "--paths", "app/accounts.py", "--until", "the migration is merged")
+        relay(self.p, "add", "Leave legacy/ alone", "--id", "g", "--why", "being deleted", "--paths", "legacy/**")
+        self.rules = {r.id: r for r in store.load(self.p)}
+
+    def bash(self, rule, cmd):
+        return guard._violates(self.rules[rule], "Bash", {"command": cmd}, self.p)
+
+    def test_bash_writes_to_a_frozen_file_are_blocked(self):
+        for cmd in ("sed -i 's/a/b/' app/accounts.py", "echo x >> app/accounts.py", "mv app/accounts.py /tmp/x",
+                    "ls && git checkout app/accounts.py"):
+            self.assertTrue(self.bash("f", cmd), cmd)
+
+    def test_bash_reads_are_allowed(self):
+        for cmd in ("cat app/accounts.py", "grep -n list app/accounts.py | head", "cat app/accounts.py > /tmp/copy.txt"):
+            self.assertFalse(self.bash("f", cmd), cmd)
+
+    def test_folder_freeze_blocks_edits_and_bash_inside_it(self):
+        g = self.rules["g"]
+        self.assertTrue(guard._violates(g, "Edit", {"file_path": str(self.p / "legacy/old/x.py"), "new_string": "x"}, self.p))
+        self.assertFalse(guard._violates(g, "Edit", {"file_path": str(self.p / "app/x.py"), "new_string": "x"}, self.p))
+        self.assertTrue(self.bash("g", "rm -r legacy/old"))
+
+    def test_a_wildcard_scope_on_another_kind_of_rule_is_not_a_freeze(self):
+        relay(self.p, "add", "Do not modify the public API without a test", "--id", "h", "--why", "x", "--paths", "src/**")
+        h = {r.id: r for r in store.load(self.p)}["h"]
+        self.assertFalse(guard._violates(h, "Edit", {"file_path": str(self.p / "src/a.ts"), "new_string": "x"}, self.p))
+
+
+class UpdateKeepsWhoDecided(unittest.TestCase):
+    def test_update_keeps_by_but_a_refined_draft_becomes_the_users(self):
+        p = Path(tempfile.mkdtemp())
+        relay(p, "add", "Use make test", "--id", "k", "--why", "x", "--by", "claude")
+        relay(p, "add", "Use make test here", "--id", "k", "--why", "y")
+        self.assertEqual(store.load(p)[0].by, "claude")
+        r = store.load(p)[0]; r.by = "auto-draft"; store.save(r, p)
+        relay(p, "add", "Use make test here", "--id", "k", "--why", "z")
+        self.assertEqual(store.load(p)[0].by, "user")
+
+
 class FreezeBeatsPartialForbid(unittest.TestCase):
     def test_two_forbid_flags_still_block_edit(self):
         p = Path(tempfile.mkdtemp())

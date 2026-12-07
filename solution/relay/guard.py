@@ -52,7 +52,37 @@ def _new_text(tin: dict) -> str:
                      + [e.get("new_string", "") for e in edits if isinstance(e, dict)])
 
 
+FREEZE = re.compile(r"\b(leave .{0,60}\balone|do(n'?t| not) (modify|touch|edit)|hands off|frozen)\b", re.I)
+WRITES = re.compile(r"\b(sed|perl)\b[^|;&]*\s-\w*i|\b(tee|mv|rm|cp|patch|truncate|install)\b|\bgit\s+(checkout|restore|apply)\b")
+
+
+def frozen_bases(rule) -> list:
+    """The files or folders a freeze rule names in its own words (so `src/**` on a rule about something else is not a freeze)."""
+    if not rule.paths or not FREEZE.search(rule.rule):
+        return []
+    bases = [p.rstrip("*/").removeprefix("./") for p in rule.paths]
+    return [b for b in bases if b and b in rule.rule]
+
+
+def _frozen_hit(rule, tool: str, tin: dict, root: Path | None) -> bool:
+    bases = frozen_bases(rule)
+    if not bases:
+        return False
+    target = _target(tool, tin)
+    if tool in EDIT_TOOLS:
+        return match.path_matches(rule, match._rel(target, root or store.project_dir()))
+    if tool != "Bash":
+        return False
+    for seg in re.split(r"&&|\|\||;|\|", target):  # judge each command on its own
+        for b in bases:
+            if b in seg and (WRITES.search(seg) or re.search(r">>?\s*['\"]?[^\s'\"]*" + re.escape(b), seg)):
+                return True
+    return False
+
+
 def _violates(rule, tool: str, tin: dict, root: Path | None = None) -> bool:
+    if _frozen_hit(rule, tool, tin, root):
+        return True
     m = re.match(r'\s*([\w|]+)\s+"(.*)"\s*$', forbid_of(rule))
     if not m or tool not in m.group(1).split("|"):
         return False
@@ -176,9 +206,6 @@ def take_fix(sid: str, root: Path) -> dict | None:
     if last:
         _write(path, data)
     return last if last and "fix" in last else None
-
-
-FREEZE = re.compile(r"\b(leave .{0,60}\balone|do(n'?t| not) (modify|touch|edit)|hands off|frozen)\b", re.I)
 
 
 def freeze_forbid(rule_text: str, paths: list) -> str:
