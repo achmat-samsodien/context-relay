@@ -314,7 +314,8 @@ def main(argv: list[str]) -> int:
     except ValueError:
         data = {}
     try:
-        HANDLERS[argv[1]](data)
+        with store.lock(_root(data)):
+            HANDLERS[argv[1]](data)
     except Exception as e:  # noqa: BLE001 - memory must never block work
         print(f"context-relay hook error: {e}", file=sys.stderr)
     return 0

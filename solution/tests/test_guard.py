@@ -152,3 +152,24 @@ class AtomicWrite(unittest.TestCase):
             store.atomic_write(p, "two")
             self.assertEqual(p.read_text(), "two")
             self.assertEqual([x.name for x in Path(d).iterdir()], ["state.json"])
+
+
+def _bump_many(root):
+    from relay import stats, store
+    for _ in range(10):
+        with store.lock(Path(root)):
+            stats.bump("s1", "corrections", 1, Path(root))
+
+
+class ConcurrentSessions(unittest.TestCase):
+    def test_no_lost_updates_across_processes(self):
+        import multiprocessing as mp
+        from relay import stats
+        with tempfile.TemporaryDirectory() as d:
+            ps = [mp.Process(target=_bump_many, args=(d,)) for _ in range(6)]
+            for p in ps:
+                p.start()
+            for p in ps:
+                p.join()
+            sessions = stats.load(Path(d))["sessions"]
+            self.assertEqual(sessions[0]["corrections"], 60)

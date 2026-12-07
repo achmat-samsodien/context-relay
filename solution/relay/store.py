@@ -18,8 +18,10 @@ list fields. No third-party dependencies.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,7 +32,7 @@ LIST_FIELDS = {"paths", "tasks"}
 ORDER = ["id", "rule", "why", "paths", "tasks", "overrides", "check", "until", "forbid",
          "by", "said", "created", "retired"]
 SECRET_FIELDS = ["rule", "why", "said", "check", "until", "forbid"]
-GITIGNORE = "stats.json\npending_handoffs.json\nbreaks.json\nfailures.json\nlast_prompt.json\n"
+GITIGNORE = ".lock\n*.tmp\nstats.json\npending_handoffs.json\nbreaks.json\nfailures.json\nlast_prompt.json\n"
 
 
 @dataclass
@@ -146,6 +148,39 @@ def atomic_write(path: Path, text: str) -> None:
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
+
+
+@contextlib.contextmanager
+def lock(root: Path, wait: float = 5.0):
+    """One hook at a time per project, so two sessions can't overwrite each other's state.
+
+    Gives up after `wait` seconds and carries on unlocked: memory must never block work.
+    """
+    try:
+        import fcntl
+    except ImportError:  # shortcut: no lock on Windows, atomic writes still apply
+        yield
+        return
+    d = relay_dir(root)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        f = open(d / ".lock", "a")
+    except OSError:
+        yield
+        return
+    got, end = False, time.monotonic() + wait
+    with f:
+        while not got and time.monotonic() < end:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                got = True
+            except OSError:
+                time.sleep(0.02)
+        try:
+            yield
+        finally:
+            if got:
+                fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def ensure_relay_dir(root: Path | None = None) -> Path:
