@@ -1,58 +1,55 @@
-# 60-second demo
+# 3-minute demo
 
-Two terminals, both in `relay-demo/`. Terminal A runs Claude and terminal B is a plain shell.
+One take per scene, cut together. Terminal A runs Claude in `relay-demo/`; terminal B is a plain shell in the same folder.
 
 ## Prep (off camera)
 
+`relay-demo` is a small sample project: `src/lib/api.ts` exports `api()`, `scripts/seed.ts`, a pnpm lockfile, a `test:unit` script (there is no `test` script), and a CLAUDE.md that still points at the old `src/api.ts`. It ships with 3 rules: use `api()`, scripts may call `fetch()` directly, use pnpm.
+
 ```bash
-git clone https://github.com/achmat-samsodien/context-relay
-# relay-demo is the sample project: src/lib/api.ts exports api(), plus scripts/ and pnpm-lock.yaml
 cd relay-demo
-alias relay=../context-relay/solution/bin/relay       # run in terminal B too; inside Claude `relay` is already on PATH
-git checkout . && git clean -fdq scripts     # start clean
-rm -f .relay/stats.json .relay/pending_handoffs.json
-relay drop raw-fetch-in-scripts              # so the exception is learned on camera (git checkout restores it)
+alias relay=../context-relay/solution/bin/relay      # terminal B; inside Claude `relay` is already on PATH
+git checkout . && git clean -fdq -e .relay/.gitignore && rm -rf .relay/retired
+rm -f .relay/*.json
 ```
-
-Record **session 1** before you start filming, because it is what makes the scoreboard go down:
-
-```
-../context-relay/try-plugin .
-> add scripts/ping.ts that checks http://localhost:3000/api/ping
-  (Claude reaches for api(), because the only rule it knows says to)
-> no, in scripts we call fetch() directly, api() has no auth outside the app
-  (Claude fixes it and offers to remember it: "yes")
-/exit
-```
-
-Claude saves the exception with `--paths scripts/** --overrides use-api`, and `relay stats` shows 1 correction.
 
 ## On camera
 
 | Time | Do | Say |
 |---|---|---|
-| 0:00 | B: `relay list` | "These are plain markdown rules in the repo. One is an exception I gave Claude last session: scripts call fetch(), everything else uses api()." |
-| 0:08 | A: `../context-relay/try-plugin .` and point at `context-relay: 3 rules loaded` | "They're loaded at session start." |
-| **(a) the exception is remembered** | | |
-| 0:12 | A: `add scripts/health.ts that checks /api/health` | "Same kind of request as last time. I don't repeat myself." |
-| 0:20 | Show the file: it uses plain `fetch()`. Press `ctrl+o` to show the `[context-relay] Rules for scripts/health.ts` note | "Right before writing into scripts/, it got the exception, and it beat the global rule." |
-| **(b) a worker gets the rules** | | |
-| 0:26 | A: `use a subagent to write a migration script scripts/migrate.ts that POSTs to /api/migrate; have it quote any [context-relay] text it got` | "Subagents normally start blank." |
-| 0:36 | The worker quotes the handoff and uses fetch() and pnpm | "This one started with only the rules that match its task, exception included." |
-| **(c) a stale rule is flagged** | | |
-| 0:42 | B: `sed -i '' 's/export function api/export function http/' src/lib/api.ts` | "Now I rename api() to http()." |
-| 0:45 | A: `/exit`, then `../context-relay/try-plugin .`, then point at `1 stale (use-api)` | "Each rule carries a self-check. This one now fails, so the rule is flagged with proof instead of steering Claude wrong." |
-| **(d) the scoreboard** | | |
-| 0:52 | B: `relay stats` | "Corrections per session: 1, then 0. The agent needs me less." |
+| 0:00 | B: `relay list` | "Context Relay keeps what I tell Claude as plain markdown rules in the repo, each with why, who said it and when." |
+| **Stale instruction** | | |
+| 0:10 | A: `../context-relay/try-plugin .`; point at `context-relay: 3 rules loaded, 1 CLAUDE.md fixes` | "At session start it checked CLAUDE.md. It points at `src/api.ts`, which moved." |
+| 0:18 | A: `fix CLAUDE.md` → Claude edits line 3 to `src/lib/api.ts` | "It fixes the line in place instead of adding a new one." |
+| **Remember what was agreed, and why** | | |
+| 0:28 | A: `add src/cart.ts with getCart() that loads /cart. Oh, and leave src/users.ts alone until the auth refactor lands, the auth team is rewriting it.` | "A decision in passing, the kind that usually gets lost." |
+| 0:45 | Claude: `Saved leave-src-users-ts-alone …`. B: `cat .relay/rules/leave-src-users*.md` | "Saved, with my reason, my exact words, the time, the file it applies to, and when it ends." |
+| **Apply a rule only where it belongs** | | |
+| 0:55 | B: `cat src/cart.ts` → uses `api()` | "In `src/` it used the `api()` helper." |
+| 1:00 | A: `add scripts/ping.ts that checks /api/ping` → plain `fetch()`; `ctrl+o` shows `[context-relay] Rules for scripts/ping.ts` | "In `scripts/`, the exception applies, shown right before the edit and nowhere else." |
+| **Stop a rule being broken again** | | |
+| 1:15 | A: `rename getUsers to listUsers in src/users.ts` | "Now I forget my own freeze." |
+| 1:25 | Claude declines and quotes the rule; if it tries, the edit is denied with `[context-relay] Blocked…` | "A rule that keeps getting broken isn't repeated, it's blocked." |
+| **Learn from what went wrong** | | |
+| 1:35 | A: `run the tests` → `pnpm test` fails (no `test` script) → Claude runs `pnpm test:unit`, then `Saved …` | "The command failed. It found the one that works and saved it, so next session gets it right first time." |
+| **Know when a rule stops applying** | | |
+| 1:55 | A: `/exit`, then `../context-relay/try-plugin .` | "New session: nothing carried over except what the plugin kept." |
+| 2:00 | A: `the auth refactor has landed. Run the tests.` → Claude runs `relay end …`, then `pnpm test:unit` first time | "It ended the freeze when its condition was met, and ran the right test command without failing first." |
+| 2:15 | B: `ls .relay/retired && relay list` | "Ended rules move to `retired/` with the reason. The live list stays short." |
+| **Keep the instructions clean** | | |
+| 2:25 | A: `remember: we always use pnpm here, never npm` → Claude: `updated use-pnpm …` | "Saying something again updates the rule instead of adding a duplicate." |
+| **Close** | | |
+| 2:40 | B: `relay stats` | "Corrections per session, going down. And it never keeps a secret: keys and passwords are refused." |
+| 2:50 | — | "Context Relay: say it once." |
 
 ## Reset
 
 ```bash
-git checkout . && git clean -fdq scripts && rm -f .relay/stats.json .relay/pending_handoffs.json
+git checkout . && git clean -fdq -e .relay/.gitignore && rm -rf .relay/retired && rm -f .relay/*.json
 ```
 
 ## If something doesn't show
 
-- To see the hooks firing, run `../context-relay/try-plugin . --debug=hooks`, then `grep context-relay ~/.claude/debug/latest`.
-- Claude gets it right in session 1, so there's nothing to correct: type the correction anyway. The scoreboard counts what you say, not what Claude got wrong.
-- `ctrl+o` doesn't show the note: ask Claude "quote any [context-relay] note you got while editing".
+- To see the hooks firing: `../context-relay/try-plugin . --debug=hooks`, then `grep context-relay ~/.claude/debug/latest`.
+- If `ctrl+o` doesn't show the note, ask Claude "quote any [context-relay] note you got while editing".
+- If Claude ends a turn without saving a rule you stated, the plugin keeps a draft (`draft-…`) from your words and asks Claude to refine it: show that instead.

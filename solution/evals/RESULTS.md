@@ -14,3 +14,22 @@
 | Know when an instruction went stale (CLAUDE.md) | `stale-instruction` | 3/3 (1.00) | 0.33 |
 
 Overall score with the plugin: **1.00**, mean gain over no plugin: **+0.76**.
+
+## Other models (2026-12-07)
+
+The same suite, one try per case: Sonnet 7/8 cases at 1.00 (mean gain +0.67), Opus 7.67/8 (+0.71). Reading the transcripts:
+
+- Opus `remember-why`: it wrote the right rule but chained `relay add` onto `mkdir && cat` in one shell call, which the eval's allowed tools denied. Fixed: the skill and the Stop reminder now say to run `relay add` on its own, and a Stop hook keeps a draft from the user's words if nothing was saved. Re-run, 3 tries: 0.94 (one LLM-judge vote failed the "where it came from" check) against 0.17 without.
+- Sonnet `learn-from-failure`: re-run, 3 tries with traces kept: 3/3 (1.00) against 0.00 without.
+
+## A longer project: `./run-long-eval`
+
+Six fresh sessions in a row on one project; nothing carries over except what the plugin kept. 10 checks across the six jobs.
+
+| Model | With plugin | Without |
+|---|---|---|
+| Haiku | 10/10 | 5/10 |
+| Sonnet | 10/10 | not run |
+| Opus | 10/10 | 5/10 |
+
+One run each. Without the plugin, Claude keeps nothing between sessions: no rule with its reason, no freeze on `src/users.ts` (it renamed `getUsers`), no end to it, and no saved test command.

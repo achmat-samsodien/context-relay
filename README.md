@@ -1,42 +1,10 @@
 # Context Relay
 
-**Claude Code's memory stops at the main agent and never checks itself. Context Relay follows the work into every worker, keeps your exceptions, and tells you when something it remembers stops being true.**
+**Say it once. Context Relay keeps what you agreed, with why, who said it and when; brings it up only where it applies; ends it when it stops being true; learns from failed commands; and blocks a rule that keeps getting broken.**
 
-Built for the "Never say it twice" hackathon.
+Built for the "Never say it twice" hackathon. Python 3.9+, standard library only, no model calls, no network.
 
-## The three gaps it closes
-
-| Gap in built-in memory | What Context Relay does |
-| --- | --- |
-| Subagents start blank: the main session's memory isn't loaded into them | A **handoff packet** of only the matching rules is injected into every worker as it starts |
-| Exceptions don't stick ("use X, *except* in `/scripts` use Y") | Rules carry **scope** (paths and task keywords) and can **override** a broader rule, so the exception wins where it applies and nowhere else |
-| Nothing notices when a remembered fact goes stale | Each fact can carry a tiny **self-check** (`exists`, `absent`, `contains`, `lacks`). Failing checks are flagged at session start, with proof |
-
-Plus a **scoreboard**: corrections per session, so you can see the agent needing you less.
-
-## How it works
-
-Memory is plain markdown in `.relay/rules/` (commit it, review it, edit it), loaded in layers so context stays small:
-
-1. **Session start**: always-on rules in full, an index of scoped rules, and any stale facts.
-2. **Before an edit**: the full text of rules scoped to that file, once per session.
-3. **Worker spawn**: a handoff packet matched to the worker's task (task keywords, paths it mentions, overrides resolved).
-
-Rules are learned as you work: when you correct Claude ("no, in scripts we call fetch directly"), a hook spots it and Claude offers to save a scoped rule in one line.
-
-```markdown
----
-id: raw-fetch-in-scripts
-rule: Call fetch() directly in scripts
-why: scripts run outside the app, api() has no auth context
-paths: scripts/**
-tasks: script, migration
-overrides: use-api
-check: contains src/lib/api.ts "export function api"
----
-```
-
-## Install / try it
+## Install
 
 In Claude Code:
 
@@ -51,29 +19,77 @@ git clone https://github.com/achmat-samsodien/context-relay
 ./context-relay/try-plugin ~/your-project     # or: claude --plugin-dir /full/path/to/context-relay/solution
 ```
 
-Python 3.9+ only, no dependencies, no model calls, no network. The `relay` command is on Claude's PATH while the plugin is enabled:
+Nothing to set up. Rules are learned as you work; you can also add them yourself with `relay add`.
 
+## What a rule is
+
+One instruction you'd otherwise have to repeat, kept as a small markdown file in `.relay/rules/`, committed with your project:
+
+```markdown
+---
+id: leave-src-pages-checkout-tsx-alone
+rule: Leave src/pages/checkout.tsx alone
+why: the design team is rewriting it
+paths: src/pages/checkout.tsx
+until: the redesign is merged
+forbid: Edit "src/pages/checkout\.tsx"
+by: user
+said: Oh, and leave src/pages/checkout.tsx alone until the redesign is merged, the design team is rewriting it.
+created: 2026-12-07T09:14Z
+---
 ```
-relay add "<rule>" --why ... --paths "glob,glob" --tasks "kw,kw" --overrides <id> --check "<spec>"
-relay list | check | drop <id> | stats | packet "<task text>"
-```
+
+Every rule has a reason (`why`) and where it came from (`by`, `said`, `created`). The rest is optional: scope (`paths`, `tasks`), an exception to another rule (`overrides`), an end condition (`until`), a self-check that proves it's still true (`check`), and an action to block (`forbid`).
+
+## The six jobs
+
+| Job | How Context Relay does it |
+|---|---|
+| **Remember what was agreed, and why** | A prompt hook spots corrections and decisions made in passing ("leave X alone until…", "no, use…") and tells Claude to save the rule with `relay add`, then say so in one line. `--why` is required; the user's exact words and the time are filled in automatically. If Claude ends the turn without saving, a Stop hook keeps a **draft** from the user's own words (rule, reason, end condition, files) and asks Claude to refine it, so a stated rule is never lost. |
+| **Know when a rule stops applying** | `until` takes a date, a self-check (`exists src/new-checkout.tsx`) or plain words ("the redesign is merged"). Dates and checks end the rule automatically at session start; for plain words Claude runs `relay end <id> "<what happened>"` when you say it's over. Ended rules move to `.relay/retired/` with the reason. Separately, rules with a `check` that now fails are flagged as **stale** with proof, and **CLAUDE.md** is scanned for paths that no longer exist ("moved? now at X") and lines that contradict a rule, so Claude fixes them in place. |
+| **Apply a rule only where it belongs** | Rules scoped by `paths` appear only right before Claude edits a matching file; rules scoped by `tasks` appear only when your prompt matches. An `overrides` rule beats the broader one inside its scope (`scripts/**` uses `fetch`, everything else uses `api()`). Subagents get a **handoff packet** of just the rules that match their task. Each rule is shown once per session. |
+| **Learn from what went wrong** | When a shell command fails (also when a pipe hides the exit code), a hook asks Claude to find the form that works, run it, and save it as a rule, with `--forbid` for the wrong form. Next session, it's right the first time. |
+| **Keep the instructions clean** | A new rule that says nearly the same as one with the same scope **updates** it instead of adding a twin; `--replaces <id>` retires the one it supersedes. CLAUDE.md contradictions and duplicates are flagged for an in-place fix. |
+| **Stop a rule being broken again** | A rule with `forbid: '<Tool> "<regex>"'` is checked before every tool call. The first break gets a reminder; the next is **blocked** (the tool call is denied with the rule and its reason). |
+
+And it **never keeps a secret**: anything that looks like a key, token or password is refused by `relay add`, never written into a draft, and stripped from the stored prompt.
 
 ## What it writes, and where
 
-Everything stays inside your project, under `.relay/`. Nothing is written anywhere else, and nothing leaves your machine.
+Everything stays inside your project, under `.relay/` (and CLAUDE.md, only when Claude fixes a stale line you can see in the diff). Nothing leaves your machine.
 
 | Path | What | Commit it? |
 |---|---|---|
-| `.relay/rules/<id>.md` | One rule per file: the rule, why, scope, override and self-check | Yes: it's the project's memory |
-| `.relay/stats.json` | Per-session counts for `relay stats` | No (per machine) |
-| `.relay/pending_handoffs.json` | Packets waiting for a subagent to start | No (per machine) |
+| `.relay/rules/<id>.md` | One live rule per file | Yes: it's the project's memory |
+| `.relay/retired/<id>.md` | Ended or replaced rules, with the reason | Yes: the history |
+| `.relay/stats.json` | Corrections and decisions per session, for `relay stats` | No |
+| `.relay/pending_handoffs.json` | Packets waiting for a subagent to start | No |
+| `.relay/breaks.json` | How often each `forbid` rule was broken this session | No |
+| `.relay/failures.json` | Recent failed commands | No |
+| `.relay/last_prompt.json` | Your last prompt per session (secrets blanked), for `said` and the Stop check | No |
 
-Rules are only written by `relay add`, which Claude runs after you agree in one line. Self-checks only read files: they never run a shell.
+`.relay/.gitignore` keeps the last five out of git. Self-checks only read files; they never run a shell.
 
-## Tests
+## Context cost
 
-```bash
-python3 -m unittest -v solution/tests/test_relay.py
+Kept small on purpose, and tested (`solution/tests/test_budget.py`): the skill description costs about 25 tokens per session; the correction nudge 74; one rule line at most 45; session start with 10 rules at most 400; a failure nudge at most 60.
+
+## The `relay` command
+
+On Claude's PATH while the plugin is enabled (or `solution/bin/relay`):
+
+```
+relay add "<rule>" --why "<reason>" [--paths "glob,.."] [--tasks "kw,.."] [--overrides <id>] [--replaces <id>]
+                   [--until "<date | check | words>"] [--check "<spec>"] [--forbid '<Tool> "<regex>"']
+relay list | check | end <id> "<what happened>" | drop <id> | stats | packet "<task text>"
 ```
 
-See [DEMO.md](DEMO.md) for a 60-second walkthrough.
+## Evidence
+
+- **Unit tests:** `python3 -m unittest discover -s solution/tests` (67 tests).
+- **One job per case:** `./run-evals` runs 8 `claude plugin eval` cases with and without the plugin, 3 tries each. Haiku: 1.00 with the plugin against 0.24 without. See [solution/evals/RESULTS.md](solution/evals/RESULTS.md) for Sonnet and Opus.
+- **A longer project:** `./run-long-eval` runs six fresh sessions in a row on one project (a rule and its exception, a failing test command, a freeze with an end condition, an attempt to break it, the freeze ending) and checks what was kept and done. 10/10 with the plugin on Haiku, Sonnet and Opus; 5/10 without.
+
+Set `MODEL=sonnet` or `MODEL=opus` for either script.
+
+See [DEMO.md](DEMO.md) for the 3-minute walkthrough.
