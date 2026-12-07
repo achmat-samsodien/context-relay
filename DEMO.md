@@ -4,7 +4,7 @@ One take per scene, cut together. Terminal A runs Claude in `relay-demo/`; termi
 
 ## Prep (off camera)
 
-`relay-demo` is a small sample project: `src/lib/api.ts` exports `api()`, `scripts/seed.ts`, a pnpm lockfile, a `test:unit` script (there is no `test` script), and a CLAUDE.md that still points at the old `src/api.ts`. It ships with 3 rules: use `api()`, scripts may call `fetch()` directly, use pnpm.
+`relay-demo` is a small sample project: `src/lib/api.ts` exports `api()`, `src/users.ts` exports `getUsers()`, `scripts/seed.ts`, a pnpm lockfile, a `test:unit` script (there is no `test` script), and a CLAUDE.md that still points at the old `src/api.ts`. It ships with 3 rules: use `api()`, scripts may call `fetch()` directly, use pnpm.
 
 ```bash
 cd relay-demo
