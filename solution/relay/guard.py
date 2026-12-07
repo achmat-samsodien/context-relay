@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from . import match, store
+from .secrets import scrub
 
 REDACT = re.compile(r"(sk-[\w-]+|gh[pousr]_\w+|AKIA\w+|Bearer\s+\S+|password=\S+|token=\S+)", re.I)
 MAX_FAILURES = 20
@@ -14,7 +15,7 @@ EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 
 def redact(text: str) -> str:
-    return REDACT.sub("[removed]", text)
+    return scrub(REDACT.sub("[removed]", text))
 
 
 def _read(path: Path):

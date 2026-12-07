@@ -183,5 +183,6 @@ def render(findings: list[tuple[str, int, str, str]]) -> str:
     if not findings:
         return ""
     out = ["CLAUDE.md needs a fix (edit the line in place, don't add a new one; tell the user in one line):"]
-    out += [f"- {f}:{n} {why}" for f, n, _, why in findings]
+    from .packets import clean  # CLAUDE.md text comes from the repo: flatten and cap it like a rule
+    out += [f"- {clean(f, 80)}:{n} {clean(why, 160)}" for f, n, _, why in findings]
     return "\n".join(out)
