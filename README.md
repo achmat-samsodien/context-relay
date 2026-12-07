@@ -43,19 +43,22 @@ created: 2026-12-07T09:14Z
 
 Every rule has a reason (`why`), where it applies (`applies`, in words) and where it came from (`source`, `by`, `said`, `created`). The rest is optional: scope (`paths`, `tasks`), an exception to another rule (`overrides`), an end condition (`until`), a self-check that proves it's still true (`check`), and an action to block (`forbid`).
 
-## Design: folders as the memory (ICM)
+## Design: the Interpretable Context Methodology (ICM)
 
-Context Relay follows the folder-based approach of Jake Van Clief's Interpretable Context Methodology (ICM): the folder layout is the architecture, and every file is something a person can read and edit. This section maps the layout to those ideas as the code applies them, not to an official checklist.
+Context Relay borrows the principles of Jake Van Clief's [Interpretable Context Methodology](https://arxiv.org/abs/2603.16021): folder structure instead of framework code, plain text as the interface, and only the context an agent needs at that moment. ICM is built for staged workflows (numbered stage folders with `CONTEXT.md` contracts). Context Relay is a memory plugin, not a pipeline, so it uses the principles and not the stage layout.
 
-| Idea | Where it shows up |
+| ICM principle | In Context Relay |
 |---|---|
-| **The folder is the structure** | `.relay/rules/` holds what is true now, `.relay/retired/` holds what ended and why. A rule's state is where it lives. Ending a rule moves its file, nothing is deleted. |
-| **One file, one thing** | One rule per markdown file, named by its id. No database, no index file to keep in sync. |
-| **Plain files a human can edit** | Rules are markdown with a small frontmatter block. Every output (`applies`, `source`, `until`, `forbid`) is readable and editable in your editor, and committed with the project. |
-| **Load the smallest context that works** | Three layers: always-on rules at session start (about 400 tokens for 10 rules), scoped rules only right before a matching edit, and a task-matched packet for each subagent. Each rule appears once per session. |
-| **Separate what is kept from what is running** | Memory is committed and shared (`rules/`, `retired/`). Per-machine bookkeeping (`stats.json`, `breaks.json`, `failures.json`, `last_prompt.json`, `pending_handoffs.json`) is git-ignored by `.relay/.gitignore`. |
-| **Every output is an edit surface** | The plugin never hides what it learned: drafts it keeps (`draft-...`) and rules it learns from failures are ordinary rule files, named as such in `source:`, that you can fix or `relay drop`. |
-| **Interpretable by the model reading it** | Each rule states why it exists, where it applies and where it came from in words, so a later session or reviewer needs no extra context to judge it. |
+| **Plain text as the interface** | Rules are markdown files with a small frontmatter block. No database, no binary format. Anyone can read, diff, edit or commit them. |
+| **Layered context loading** | Three layers, each loaded only when needed: always-on rules at session start (about 400 tokens for 10 rules), scoped rules right before a matching edit, and a task-matched packet for each subagent. Each rule appears once per session. This is prevention, not compression. |
+| **Every output is an edit surface** | What the plugin learns is a file you can open, fix or `relay drop`: rules it saved, drafts it kept from your words (`draft-...`) and commands it learned from failures all say so in `source:`. The next session picks up your edit. |
+| **Canonical sources** | A fact has one home. Saying a rule again updates its file instead of adding a twin, `--replaces` retires the old one, and CLAUDE.md lines that duplicate or contradict a rule are flagged and fixed in place. |
+| **One-way references** | `overrides` points from an exception to the broader rule, never back. |
+| **Configure the factory, not the product** | A rule is set once and shapes every later run. You say it once. |
+| **Folder structure carries state** | A rule is live in `.relay/rules/` or ended in `.relay/retired/` with the reason. Ending moves the file, and history stays in git. |
+| **Observable by default** | No logging layer: open `.relay/` and read. Per-machine bookkeeping (`stats.json`, `breaks.json`, ...) is git-ignored, so only the memory is shared. |
+
+Where it differs from ICM: no numbered stages, no per-stage `CONTEXT.md` contracts, and no checkpoints between stages, because a memory plugin has no pipeline to stage. The human checkpoint is smaller: every save is announced in one line with `relay drop <id>` to undo it.
 
 ## The six jobs
 
