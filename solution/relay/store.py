@@ -141,6 +141,13 @@ def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 
 
+def atomic_write(path: Path, text: str) -> None:
+    """Write via a temp file and rename, so a reader never sees half a file."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def ensure_relay_dir(root: Path | None = None) -> Path:
     d = relay_dir(root)
     d.mkdir(parents=True, exist_ok=True)
@@ -160,7 +167,7 @@ def save(rule: Rule, root: Path | None = None) -> Path:
     if not rule.created:
         rule.created = now()
     path = rule.source or d / f"{rule.id}.md"
-    path.write_text(rule.render(), encoding="utf-8")
+    atomic_write(path, rule.render())
     rule.source = path
     return path
 
@@ -174,7 +181,7 @@ def retire(rule_id: str, reason: str, root: Path | None = None) -> bool:
     r.retired = f"{reason} {now()}"
     dst = relay_dir(root) / "retired"
     dst.mkdir(parents=True, exist_ok=True)
-    (dst / src.name).write_text(r.render(), encoding="utf-8")
+    atomic_write(dst / src.name, r.render())
     src.unlink()
     return True
 

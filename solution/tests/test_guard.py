@@ -139,3 +139,16 @@ class FreezeBeatsPartialForbid(unittest.TestCase):
               "--forbid", 'Edit "app/accounts\\.py"', "--forbid", 'Write "app/accounts\\.py"')
         r = store.load(p)[0]
         self.assertTrue(guard._violates(r, "Edit", {"file_path": str(p / "app/accounts.py"), "new_string": "x"}, p))
+
+
+class AtomicWrite(unittest.TestCase):
+    def test_replaces_whole_file_and_leaves_no_temp(self):
+        import tempfile
+        from pathlib import Path
+        from relay import store
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "state.json"
+            store.atomic_write(p, "one")
+            store.atomic_write(p, "two")
+            self.assertEqual(p.read_text(), "two")
+            self.assertEqual([x.name for x in Path(d).iterdir()], ["state.json"])

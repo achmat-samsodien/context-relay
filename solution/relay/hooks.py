@@ -162,7 +162,7 @@ def pre_tool(data: dict) -> None:
         q.append({"agent_type": tin.get("subagent_type") or "general-purpose",
                   "packet": packets.handoff(hits, rules), "rules": [r.id for r in hits]})
         store.ensure_relay_dir(root)
-        p.write_text(json.dumps(q[-20:]))
+        store.atomic_write(p, json.dumps(q[-20:]))
         stats.bump(sid, "handoffs", 1, root)
 
 
@@ -174,7 +174,7 @@ def subagent_start(data: dict) -> None:
     idx = next((i for i, e in enumerate(q) if e["agent_type"] == agent_type), 0 if q else None)
     if idx is not None:
         entry = q.pop(idx)
-        p.write_text(json.dumps(q))
+        store.atomic_write(p, json.dumps(q))
         _out("SubagentStart", entry["packet"])
         return
     # No queued packet (e.g. spawned some other way): still hand over the always-on rules.
@@ -231,7 +231,7 @@ def _remember_prompt(root: Path, sid: str, prompt: str, pending: bool) -> None:
     db[sid or "unknown"] = {"text": text, "ts": store.now(), "t": time.time(), "pending": pending}
     db = dict(sorted(db.items(), key=lambda kv: kv[1].get("t", 0))[-20:])
     store.ensure_relay_dir(root)
-    _prompt_path(root).write_text(json.dumps(db))
+    store.atomic_write(_prompt_path(root), json.dumps(db))
 
 
 def last_said(root: Path) -> str:
@@ -267,7 +267,7 @@ def stop(data: dict) -> None:
     if not entry or not entry.get("pending"):
         return
     entry["pending"] = False  # at most once per flagged prompt
-    _prompt_path(root).write_text(json.dumps(db))
+    store.atomic_write(_prompt_path(root), json.dumps(db))
     saved = any(p.stat().st_mtime >= entry.get("t", 0) for p in store.rules_dir(root).glob("*.md"))
     if not saved and not draft.covered(root, entry.get("text", "")):
         kept = draft.save_draft(root, entry.get("text", ""))

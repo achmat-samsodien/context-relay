@@ -26,7 +26,7 @@ def _read(path: Path):
 
 def _write(path: Path, data) -> None:
     store.ensure_relay_dir(path.parent.parent)
-    path.write_text(json.dumps(data, indent=1))
+    store.atomic_write(path, json.dumps(data, indent=1))
 
 
 def forbid_of(rule) -> str:
