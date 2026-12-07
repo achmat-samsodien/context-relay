@@ -319,3 +319,16 @@ class BareStalePath(unittest.TestCase):
         out = json.dumps(run_hook("session_start", {"session_id": "s"}, p))
         self.assertIn("src/lib/api.ts", out)
         self.assertNotIn("guide.html", out)
+
+
+class OnlyRulesAreDrafted(unittest.TestCase):
+    def test_a_request_with_again_is_not_a_rule(self):
+        from relay import draft
+        self.assertFalse(draft.is_rule("pulled again and bin/test is red again, sort it out"))
+        self.assertTrue(draft.is_rule("never run bin/db-reset, it deletes the shared db"))
+        self.assertTrue(draft.is_rule("use pnpm instead of npm"))
+        p = Path(tempfile.mkdtemp())
+        run_hook("user_prompt", {"session_id": "s", "prompt": "pulled again and bin/test is red again, sort it out"}, p)
+        out = run_hook("stop", {"session_id": "s"}, p)
+        self.assertEqual(out, {})
+        self.assertEqual([r.id for r in store.load(p)], [])

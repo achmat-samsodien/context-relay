@@ -19,6 +19,16 @@ EXCEPTION = re.compile(r"\b(may|can|are allowed to|is allowed to|exempt|except)\
 LEAD = re.compile(r"^(oh,?\s*)?((and|also|ok(ay)?|so|no|nope|but|well|please|from now on)[,\s]+)+", re.I)
 
 
+STRONG = re.compile(r"\b(always|never|don'?t|do not|must( not|n'?t)?|stop (doing|using|adding)|from now on|going forward|"
+                    r"instead of|prefer|only (in|for|when)|except|leave .{1,40} alone|until)\b|\buse .{1,30}\b(not|instead)\b", re.I)
+
+
+def is_rule(text: str) -> bool:
+    """Does the user's message state a rule or decision, not only ask for something ("fix it again")? One word like
+    "again" is a correction signal, but not a rule worth keeping."""
+    return bool(text) and any(STRONG.search(s) or stats.DECISION.search(s) for s in SENTENCE.split(text))
+
+
 def _picks(text: str) -> list:
     """Every sentence that carries a rule (so a second rule in the same message is not lost); the whole text if none stands out."""
     parts = [p.strip(" ,") for p in SENTENCE.split(text) if p and p.strip()]

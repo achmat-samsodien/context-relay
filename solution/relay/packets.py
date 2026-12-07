@@ -93,7 +93,7 @@ def handoff(rules: list[Rule], all_rules: list[Rule]) -> str:
 
 
 CORRECTION_NUDGE = (
-    f"{HEADER} User stated a rule/decision. Do it, then SAVE now: `relay add \"<rule>\" --why \"<reason>\"` "
+    f"{HEADER} User stated a rule/decision. SAVE first, then do it: `relay add \"<rule>\" --why \"<reason>\"` "
     "+ --paths/--tasks scope, --overrides <id> exception, --until temporary, --check verifiable, "
     "--forbid '<Tool> \"<re>\"' never-allowed. Then say: Saved <id> (relay drop <id> to undo). No secrets."
 )

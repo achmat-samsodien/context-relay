@@ -271,7 +271,7 @@ def stop(data: dict) -> None:
     entry["pending"] = False  # at most once per flagged prompt
     store.atomic_write(_prompt_path(root), json.dumps(db))
     saved = any(p.stat().st_mtime >= entry.get("t", 0) for p in store.rules_dir(root).glob("*.md"))
-    if not saved and not draft.covered(root, entry.get("text", "")):
+    if not saved and draft.is_rule(entry.get("text", "")) and not draft.covered(root, entry.get("text", "")):
         kept = draft.save_drafts(root, entry.get("text", ""))
         reason = (packets.STOP_DRAFT.format(id=" and ".join(k.id for k in kept),
                                             summary=" | ".join(draft.summary(k) for k in kept))
